@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the widget picker shows (Android 12 and later): the widget with two sample devices. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_back"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:drawableStart="@drawable/widget_home"
+        android:drawablePadding="8dp"
+        android:drawableTint="#FF7FD8EA"
+        android:gravity="center_vertical"
+        android:text="@string/widget_name"
+        android:textColor="#FFE6EEF5"
+        android:textSize="16sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/widget_preview_row"
+        android:drawableStart="@drawable/widget_light"
+        android:drawablePadding="10dp"
+        android:drawableTint="#FFB9C8D6"
+        android:gravity="center_vertical"
+        android:padding="10dp"
+        android:text="@string/widget_preview_light"
+        android:textColor="#FFE6EEF5"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/widget_preview_row"
+        android:drawableStart="@drawable/widget_blind"
+        android:drawablePadding="10dp"
+        android:drawableTint="#FFB9C8D6"
+        android:gravity="center_vertical"
+        android:padding="10dp"
+        android:text="@string/widget_preview_blind"
+        android:textColor="#FFE6EEF5"
+        android:textSize="14sp" />
+</LinearLayout>
