@@ -1,0 +1,18 @@
+# Keep line endings the same for everyone, whatever their Git settings.
+* text=auto
+
+# Shell scripts need LF to run on macOS and Linux; Windows scripts need CRLF.
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never touch them.
+*.jar binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary
+*.der binary
+*.prg binary
+*.iq binary
