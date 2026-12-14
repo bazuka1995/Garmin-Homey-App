@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Homey Watch</string>
+    <string name="widget_name">Homey</string>
+    <string name="widget_description">Your starred Homey devices</string>
+    <string name="widget_preview_light">Ceiling light</string>
+    <string name="widget_preview_blind">Window blind</string>
+</resources>

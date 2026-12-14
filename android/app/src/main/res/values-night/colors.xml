@@ -1,0 +1,4 @@
+<resources>
+    <!-- Dark navy, as the app icon. -->
+    <color name="background">#FF141B26</color>
+</resources>

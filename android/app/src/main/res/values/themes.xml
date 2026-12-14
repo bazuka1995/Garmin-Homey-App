@@ -1,0 +1,12 @@
+<resources>
+    <!--
+      Only shown for a moment (and as the Android 12+ splash) before the Compose
+      screens draw. Light here; values-night/themes.xml has the dark one, so the
+      first frame matches the phone's light or dark mode, as HomeyTheme does.
+    -->
+    <style name="Theme.HomeyGarmin" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
