@@ -1,0 +1,5 @@
+<drawables>
+    <bitmap id="LauncherIcon" filename="launcher_icon.png"/>
+    <!-- The complication's icon: a house, 30 x 30 on the fenix 8. -->
+    <bitmap id="ComplicationIcon" filename="complication_icon.svg"/>
+</drawables>

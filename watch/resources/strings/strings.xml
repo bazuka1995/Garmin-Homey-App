@@ -1,0 +1,12 @@
+<strings>
+    <string id="AppName">Homey</string>
+    <string id="CompLong">Homey</string>
+    <string id="CompShort">HOME</string>
+
+    <string id="HomeyUrlTitle">Homey local address</string>
+    <string id="HomeyUrlPrompt">Homey's IP address, e.g. 192.168.1.20</string>
+    <string id="CloudUrlTitle">Homey ID for use away from home (optional)</string>
+    <string id="CloudUrlPrompt">The long code in the my.homey.app address bar</string>
+    <string id="ApiKeyTitle">Homey API key</string>
+    <string id="ApiKeyPrompt">my.homey.app: Settings, API Keys</string>
+</strings>

@@ -1,0 +1,8 @@
+<!-- For a build you copy onto the watch by USB, the phone's settings screen
+     isn't available, so type your values between the tags below before building.
+     Don't share a build or this file once your API key is in it. -->
+<properties>
+    <property id="homeyUrl" type="string"></property>
+    <property id="cloudUrl" type="string"></property>
+    <property id="apiKey" type="string"></property>
+</properties>

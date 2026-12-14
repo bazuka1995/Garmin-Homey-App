@@ -1,0 +1,11 @@
+<settings>
+    <setting propertyKey="@Properties.homeyUrl" title="@Strings.HomeyUrlTitle" prompt="@Strings.HomeyUrlPrompt">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+    <setting propertyKey="@Properties.cloudUrl" title="@Strings.CloudUrlTitle" prompt="@Strings.CloudUrlPrompt">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+    <setting propertyKey="@Properties.apiKey" title="@Strings.ApiKeyTitle" prompt="@Strings.ApiKeyPrompt">
+        <settingConfig type="alphaNumeric"/>
+    </setting>
+</settings>
