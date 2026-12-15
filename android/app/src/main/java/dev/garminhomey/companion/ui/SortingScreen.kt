@@ -359,6 +359,11 @@ fun SortingContent(
             val listed = if (byRoom) topItems(items) else items
             val prefix = if (byRoom) TOP else ITEM
             val moveListed = if (byRoom) actions.onMoveTop else actions.onMoveItem
+            if (byRoom && listed.any { it.kind == SortKind.FLOW }) {
+                item(key = "flowsNote", contentType = "note") {
+                    Note("On the watch, your Flows sit together in one Flows row, in this order.", Modifier.animateItem())
+                }
+            }
             if (byRoom && listed.isEmpty()) {
                 item(key = "topEmpty", contentType = "note") {
                     Note(
