@@ -108,7 +108,7 @@ Your Homey Flows by folder; Advanced Flows are marked. Tap one to start it. Tap 
 Everything starred (devices, groups and Flows) in the order the watch shows it. Drag a row by its handle to move it; tap **X** to take it off the watch. Pick the watch's layout:
 
 - **One list:** everything in your order.
-- **By room:** devices grouped by room. Tap a room on the watch to see its devices. Flows and groups come first.
+- **By room:** devices grouped by room. Tap a room on the watch to see its devices. Groups come first, and your Flows sit together in one **Flows** row.
 
 With **By room**, the rooms can be dragged into order too, and the **A–Z** button sorts everything by name.
 
@@ -118,7 +118,7 @@ With **By room**, the rooms can be dragged into order too, and the **A–Z** but
 - **Appearance:** **Phone colours** (Material You, from your wallpaper) or, with it off, an **App colour** of your own. The watch and the widget use the same colour.
 - **Watch glance:** what the glance's two lines show (a summary, a starred device or group, or nothing), and **Warn when lights are left on**: which devices (**All starred** or **Choose…**) and **Only when**: **Always**, **I'm away** or **Everyone is away** (**I'm away** needs you to pick yourself under **On your watch › Who are you?**).
 - **On your watch:** **Vibrate when done**, **Show home/away switch**, **Who are you?** (your Homey user, shown when the home/away switch or "I'm away" needs it), and **On your watch face**: lights on, a device or group, a temperature, or low batteries.
-- **Groups:** **New group** puts 2 or more lights, plugs or switches (or blinds of the same kind) together, so one tap controls them all. Tap a group to rename it, change it or **Delete group**. Star a group on Controls to put it on the watch.
+- **Groups:** **New group** puts 2 or more lights, plugs or switches (or blinds of the same kind) together, so one tap controls them all. Tap a group to rename it, change it or **Delete group**. A new group is starred, so it goes to the watch; unstar it on Controls to take it off.
 - **Send to watch** sends the Homey details, your API key, the starred devices, groups and Flows, their order and layout, and the watch options (glance, warning, vibration, home/away, watch face, colour) to the watch through Garmin Connect.
 
 ### Home-screen widget
@@ -136,7 +136,8 @@ Long-press the phone's home screen › **Widgets** › **Homey Watch** › **Hom
   - Thermostats: a menu with **Power**, **Temperature**, **Mode** and **Fan** (whatever the device has).
   - Sensors: read-only; tap one to see all its readings.
   - Flows: tap to start (**Run**).
-  - Groups: open a screen with **All lights** or **All blinds** for the whole group, then each device.
+  - Groups: work like one device. On/off groups switch all at once (any on: all off), dimmers and blinds open the brightness or position screen for the whole group.
+  - Flows row (By room layout): opens your Flows.
   - By room (if chosen): tap a room to see its devices.
   - **Refresh** at the bottom reloads the list.
 - **Rows at the top**, when they apply: **You: Home / You: Away** (tap to change), **Key missing permissions** (tap to see which), and a lights-on warning such as "2 lights on".
