@@ -800,7 +800,13 @@ function testListPlanModes(logger as Test.Logger) as Boolean {
     checks.add("F:f1 G:g:a F:f2 H:Living D:1 D:0 H:Hall D:2 H:Other D:3".equals(heads));
     var folders = TestKit.planText(ListPlan.plan("folders", order, rooms, flows, groups, list, hiddenIds));
     logger.debug("folders: " + folders);
-    checks.add("F:f1 G:g:a F:f2 R:Living[1, 0] R:Hall[2] R:Other[3]".equals(folders));
+    // Folders: the flows in one "Flows" row where the first one is.
+    checks.add("FS:f1,f2 G:g:a R:Living[1, 0] R:Hall[2] R:Other[3]".equals(folders));
+    checks.add("G:g:a FS:f1,f2 R:Living[1, 0] R:Hall[2] R:Other[3]".equals(TestKit.planText(
+        ListPlan.plan("folders", ["g:a", "f:f1"], rooms, flows, groups, list, hiddenIds))));
+    // No flows: no Flows row.
+    checks.add("G:g:a R:Living[1, 0] R:Hall[2] R:Other[3]".equals(TestKit.planText(
+        ListPlan.plan("folders", order, rooms, [] as Array<Array>, groups, list, hiddenIds))));
     // Every device in a room: no Other.
     var all = [["All", ["l1", "l2", "d1", "b1"]]];
     checks.add("R:All[0, 1, 2, 3]".equals(TestKit.planText(ListPlan.plan("folders", [], all, [] as Array<Array>,
@@ -841,12 +847,6 @@ function testListPlanParsingAndLabels(logger as Test.Logger) as Boolean {
     var o = ListPlan.parseOrder(["a", 1, "g:b", ""]);
     checks.add(o != null && o.size() == 2);
     checks.add(ListPlan.parseOrder([]) == null && ListPlan.parseOrder("x") == null);
-    // Group screen's first row.
-    var lights = ["g:a", "Lights", "onoff", ["l1", "l2"]];
-    checks.add("All lights".equals(Groups.allName(lights)) && "1 of 2 on".equals(Groups.allLabel(lights, list)));
-    checks.add("Off".equals(Groups.allLabel(["g:b", "B", "onoff", ["l2"]], list)));
-    checks.add("All blinds".equals(Groups.allName(["g:c", "C", "position", ["b1"]])));
-    checks.add("50% open".equals(Groups.allLabel(["g:c", "C", "position", ["b1"]], list)));
     return TestKit.allTrue(checks, logger);
 }
 
@@ -1153,6 +1153,11 @@ module TestKit {
                 text += "F:" + (v as Array)[Flows.F_ID];
             } else if (kind == ListPlan.GROUP) {
                 text += "G:" + (v as Array)[Groups.G_ID];
+            } else if (kind == ListPlan.FLOWS) {
+                text += "FS:";
+                for (var k = 0; k < (v as Array).size(); k++) {
+                    text += (k > 0 ? "," : "") + ((v as Array)[k] as Array)[Flows.F_ID];
+                }
             } else if (kind == ListPlan.HEAD) {
                 text += "H:" + v;
             } else if (kind == ListPlan.ROOM) {

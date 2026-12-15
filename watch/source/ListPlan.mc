@@ -7,7 +7,8 @@ import Toybox.Lang;
 //   "list"     every item in "order" order
 //   "headings" flows and groups first, then each room as a heading and
 //              its devices
-//   "folders"  flows and groups first, then one row per room that opens
+//   "folders"  ("By room" on the phone) groups and one "Flows" row (which
+//              opens the flows) first, then one row per room that opens
 //              the room's own screen
 // Starred devices in no room go into a last room, "Other".
 // A row is [kind, value]; the kinds are below.
@@ -18,6 +19,7 @@ module ListPlan {
     const FLOW = 2;    // value: the flow
     const HEAD = 3;    // value: room name
     const ROOM = 4;    // value: [room name, [device list indexes]]
+    const FLOWS = 5;   // value: the flows, in order (folders only)
 
     const OTHER = "Other";
 
@@ -90,6 +92,9 @@ module ListPlan {
         var flowUsed = new [flows.size()];
         var groupUsed = new [groups.size()];
         var devOrder = [];
+        // Folders: every flow goes into one "Flows" row, placed where the first one is.
+        var folders = "folders".equals(mode);
+        var flowRow = [] as Array<Array>;
         for (var i = 0; i < order.size(); i++) {
             var ref = order[i];
             if (!(ref instanceof String)) {
@@ -100,7 +105,7 @@ module ListPlan {
                 for (var j = 0; j < flows.size(); j++) {
                     if (flowUsed[j] == null && (flows[j][Flows.F_ID] as String).equals(id)) {
                         flowUsed[j] = true;
-                        out.add([FLOW, flows[j]]);
+                        addFlow(out, folders, flowRow, flows[j]);
                         break;
                     }
                 }
@@ -123,7 +128,7 @@ module ListPlan {
         }
         for (var j = 0; j < flows.size(); j++) {
             if (flowUsed[j] == null) {
-                out.add([FLOW, flows[j]]);
+                addFlow(out, folders, flowRow, flows[j]);
             }
         }
         for (var j = 0; j < groups.size(); j++) {
@@ -167,6 +172,19 @@ module ListPlan {
         other.addAll(unused(list, used, hiddenIds));
         addRoom(out, mode, OTHER, other);
         return out;
+    }
+
+    // A flow row, or in folders the flow added to the one "Flows" row (which
+    // goes in with the first flow; the array is shared, so later ones show).
+    function addFlow(out as Array<Array>, folders as Boolean, flowRow as Array<Array>, flow as Array) as Void {
+        if (!folders) {
+            out.add([FLOW, flow]);
+            return;
+        }
+        if (flowRow.size() == 0) {
+            out.add([FLOWS, flowRow]);
+        }
+        flowRow.add(flow);
     }
 
     // A room with devices: a heading and its devices, or one folder row.
