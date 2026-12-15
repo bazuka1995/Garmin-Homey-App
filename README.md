@@ -108,10 +108,9 @@ Your Homey Flows by folder; Advanced Flows are marked. Tap one to start it. Tap 
 Everything starred (devices, groups and Flows) in the order the watch shows it. Drag a row by its handle to move it; tap **X** to take it off the watch. Pick the watch's layout:
 
 - **One list:** everything in your order.
-- **Room headings:** Flows and groups first, then each room under a heading.
-- **Room folders:** Flows and groups first, then one row per room that opens that room's devices.
+- **By room:** devices grouped by room. Tap a room on the watch to see its devices. Flows and groups come first.
 
-With a room layout, the rooms can be dragged into order too.
+With **By room**, the rooms can be dragged into order too, and the **A–Z** button sorts everything by name.
 
 ### Settings
 
@@ -138,7 +137,7 @@ Long-press the phone's home screen › **Widgets** › **Homey Watch** › **Hom
   - Sensors: read-only; tap one to see all its readings.
   - Flows: tap to start (**Run**).
   - Groups: open a screen with **All lights** or **All blinds** for the whole group, then each device.
-  - Room folders (if chosen): tap a room to see its devices.
+  - By room (if chosen): tap a room to see its devices.
   - **Refresh** at the bottom reloads the list.
 - **Rows at the top**, when they apply: **You: Home / You: Away** (tap to change), **Key missing permissions** (tap to see which), and a lights-on warning such as "2 lights on".
 - **Lights-on warning:** while the app is closed, the watch checks every 15 minutes.
