@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.garminhomey.companion.ui.GroupDraft
 import dev.garminhomey.companion.ui.SettingsDraft
+import dev.garminhomey.companion.ui.sortItems
 import dev.garminhomey.companion.widget.WidgetStore
 import dev.garminhomey.companion.widget.mergeWidgetRows
 import dev.garminhomey.companion.widget.widgetRows
@@ -816,37 +817,15 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         settings.glanceLines = glanceLines
     }
 
-    /** The Sorting tab's order as saved; null until first saved (see [reconcileOrder]). */
-    private var savedOrder by mutableStateOf(settings.watchOrder)
+    /** The Sorting tab: the item order, the room order and the layout. */
+    val sorting = WatchSorting(settings, refs = { watchRefs(favourites, groups, starredFlows) }, deviceRooms = { deviceRooms })
 
     /** Everything on the watch, in the order picked on the Sorting tab. */
     val watchOrder: List<String>
-        get() = reconcileOrder(savedOrder, watchRefs(favourites, groups, starredFlows))
+        get() = sorting.order
 
     /** Saves the order with new stars added at the end and unstarred ones dropped. */
-    private fun syncOrder() {
-        val order = watchOrder
-        if (order == savedOrder) return
-        savedOrder = order
-        settings.watchOrder = order
-    }
-
-    /** A drag on the Sorting tab: [from] moves to where [to] was. */
-    fun moveWatchItem(from: String, to: String) {
-        val moved = moveRef(watchOrder, from, to)
-        savedOrder = moved
-        settings.watchOrder = moved
-    }
-
-    /** One list, room headings or room folders. */
-    var listLayout by mutableStateOf(settings.listLayout)
-        private set
-
-    fun pickListLayout(mode: String) {
-        if (mode !in LAYOUT_CHOICES) return
-        listLayout = mode
-        settings.listLayout = mode
-    }
+    private fun syncOrder() = sorting.sync()
 
     /** The room of each starred device, kept in Settings for the watch's rooms. */
     var deviceRooms by mutableStateOf(settings.deviceRooms)
@@ -860,16 +839,10 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         settings.deviceRooms = rooms
     }
 
-    private var savedRooms by mutableStateOf(settings.roomOrder)
-
-    /** Rooms with starred devices, in the order picked on the Sorting tab. */
-    val roomOrder: List<String>
-        get() = reconcileOrder(savedRooms, roomsInOrder(watchOrder, deviceRooms))
-
-    fun moveRoom(from: String, to: String) {
-        val moved = moveRef(roomOrder, from, to)
-        savedRooms = moved
-        settings.roomOrder = moved
+    /** "Sort A–Z" on the Sorting tab, by the names it shows. */
+    fun sortWatchAZ() {
+        val names = sortItems(watchOrder, devices, groups, starredFlows).associate { it.ref to it.name }
+        sorting.sortAZ { names[it] ?: it }
     }
 
     // Last, so every property above is set up before the first load starts.
