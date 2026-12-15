@@ -31,6 +31,11 @@ class Settings(context: Context) {
         get() = prefs.getString("favourites", "").orEmpty().split(',').filter { it.isNotBlank() }
         set(value) = prefs.edit().putString("favourites", value.joinToString(",")).apply()
 
+    /** Whether groups made before new groups were starred by themselves have been starred (once). */
+    var groupsStarred: Boolean
+        get() = prefs.getBoolean("groupsStarred", false)
+        set(value) = prefs.edit().putBoolean("groupsStarred", value).apply()
+
     /** Index into [baseUrls] of the address that answered last time. */
     var preferredBase: Int
         get() = prefs.getInt("preferredBase", 0)

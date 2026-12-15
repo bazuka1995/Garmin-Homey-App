@@ -593,9 +593,11 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         syncWidget(changed = changed)
     }
 
-    /** Adds [group], or replaces the group with its ID. */
+    /** Adds [group], or replaces the group with its ID. A new group is starred, so it goes to the watch. */
     fun saveGroup(group: DeviceGroup) {
+        val isNew = groups.none { it.id == group.id }
         saveGroups(if (groups.any { it.id == group.id }) groups.map { if (it.id == group.id) group else it } else groups + group)
+        if (isNew && group.id !in favourites) toggleFavourite(group.id)
     }
 
     fun deleteGroup(id: String) {
@@ -847,6 +849,16 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
 
     // Last, so every property above is set up before the first load starts.
     init {
+        // Groups made before new groups were starred by themselves: star them once,
+        // so they show on Sorting and the watch.
+        if (!settings.groupsStarred) {
+            val missing = groups.map { it.id }.filter { it !in favourites }
+            if (missing.isNotEmpty()) {
+                favourites = favourites + missing
+                settings.favourites = favourites
+            }
+            settings.groupsStarred = true
+        }
         // Someone who never sorted: fix the order they have now, so new stars go at the end.
         syncOrder()
         if (settings.isConfigured) refresh()
