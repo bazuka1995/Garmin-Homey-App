@@ -8,8 +8,8 @@ import Toybox.WatchUi;
 // permissions, then one if lights are left on (see Warn). Then the starred
 // Flows (tap to run), groups and devices in the phone's order and layout
 // (see ListPlan): one list, rooms under headings, or room folders that
-// open a screen of their own. A group opens a screen with an "All" row
-// and each member.
+// open a screen of their own (with the Flows in one "Flows" folder). A
+// group row controls the whole group, like one device.
 // The devices:
 //   lights, plugs, switches  -> on/off toggle
 //   blinds with a position   -> opens the position screen
@@ -33,8 +33,10 @@ module DeviceMenu {
     // Room folders on display: [name, [indexes]]. A folder row's id is
     // "r:" + its index here.
     var rooms as Array<Array> = [] as Array<Array>;
-    // Every menu open, the list first: [menu, group or null]. Room and
-    // group screens are added when opened and taken off on BACK.
+    // The flows of the "Flows" folder row (room folders layout), or null.
+    var flowFolder as Array<Array>? = null;
+    // Every menu open, the list first: [menu, null]. Room and Flows
+    // screens are added when opened and taken off on BACK.
     var screens as Array<Array> = [] as Array<Array>;
     // Device ids in the order their rows show (group members and folder
     // contents where the group or folder is), so the load reads them first.
@@ -146,6 +148,7 @@ module DeviceMenu {
         shownList = list;
         shownGroups = Groups.stored();
         rooms = [] as Array<Array>;
+        flowFolder = null;
         screens = [[menu, null]] as Array<Array>;
         // Flows, groups and devices (see ListPlan). A flow row's id is the
         // flow itself, a group row's the group id ("g:...").
@@ -173,6 +176,11 @@ module DeviceMenu {
                 var starting = Flows.starting.hasKey(flow[Flows.F_ID]);
                 menu.addItem(new WatchUi.IconMenuItem(flow[Flows.F_NAME] as String, starting ? "Starting..." : "Run",
                     flow, new FlowIcon(), null));
+            } else if (kind == ListPlan.FLOWS) {
+                var folder = value as Array<Array>;
+                flowFolder = folder;
+                menu.addItem(new WatchUi.IconMenuItem("Flows", folder.size() + (folder.size() == 1 ? " flow" : " flows"),
+                    :flows, new FlowIcon(), null));
             } else if (kind == ListPlan.HEAD) {
                 menu.addItem(new WatchUi.IconMenuItem((value as String).toUpper(), null, :head, new HeadingIcon(), null));
             } else {
@@ -197,7 +205,7 @@ module DeviceMenu {
         if (focus >= 0) {
             menu.setFocus(focus);
         }
-        return [menu, new DeviceMenuDelegate(list, null, null)];
+        return [menu, new DeviceMenuDelegate(list, null)];
     }
 
     // The list's title: "Updating" while devices load, then "Homey" (or
@@ -268,27 +276,26 @@ module DeviceMenu {
         pushScreen(menu, null);
     }
 
-    // A group's screen: "All lights" / "All blinds" for the whole group,
-    // then each loaded member.
-    function openGroup(group as Array) as Void {
-        var list = shownList;
-        var menu = new WatchUi.Menu2({:title => group[Groups.G_NAME] as String});
-        applyTheme(menu);
-        menu.addItem(new WatchUi.IconMenuItem(Groups.allName(group), Groups.allLabel(group, list), :all,
-            new GroupIcon(group, list), null));
-        var members = Groups.members(group, list);
-        for (var i = 0; i < members.size(); i++) {
-            var index = list.indexOf(members[i]);
-            if (index >= 0) {
-                menu.addItem(deviceItem(index));
-            }
+    // The "Flows" folder's screen: each flow, tap to run.
+    function openFlows() as Void {
+        var folder = flowFolder;
+        if (folder == null) {
+            return;
         }
-        pushScreen(menu, group);
+        var menu = new WatchUi.Menu2({:title => "Flows"});
+        applyTheme(menu);
+        for (var i = 0; i < folder.size(); i++) {
+            var flow = folder[i];
+            var starting = Flows.starting.hasKey(flow[Flows.F_ID]);
+            menu.addItem(new WatchUi.IconMenuItem(flow[Flows.F_NAME] as String, starting ? "Starting..." : "Run",
+                flow, new FlowIcon(), null));
+        }
+        pushScreen(menu, null);
     }
 
     function pushScreen(menu as WatchUi.Menu2, group as Array?) as Void {
         screens.add([menu, group]);
-        WatchUi.pushView(menu, new DeviceMenuDelegate(shownList, group, menu), WatchUi.SLIDE_LEFT);
+        WatchUi.pushView(menu, new DeviceMenuDelegate(shownList, menu), WatchUi.SLIDE_LEFT);
     }
 
     // BACK on a room or group screen.
@@ -377,13 +384,12 @@ module DeviceMenu {
         WatchUi.requestUpdate();
     }
 
-    // Every group, "All" and folder row on the open screens, and the rows
+    // Every group and folder row on the open screens, and the rows
     // of the device at index (-1: none).
     function refreshScreens(index as Number) as Void {
         var list = shownList;
         for (var s = 0; s < screens.size(); s++) {
             var menu = screens[s][0] as WatchUi.Menu2;
-            var group = screens[s][1] as Array?;
             for (var i = 0; i < 200; i++) {
                 var item = menu.getItem(i);
                 if (item == null) {
@@ -409,8 +415,6 @@ module DeviceMenu {
                         continue;
                     }
                     text = ListPlan.roomLabel(list, rooms[r][1] as Array);
-                } else if (id == :all && group != null) {
-                    text = Groups.allLabel(group, list);
                 } else {
                     continue;
                 }
@@ -532,18 +536,16 @@ class LinkTitle extends WatchUi.Drawable {
     }
 }
 
-// For the list, a room screen and a group screen. menu: the room or group
-// screen's own menu (null for the list); group: the group screen's group.
+// For the list, a room screen and the Flows screen. menu: the screen's own
+// menu (null for the list).
 class DeviceMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     private var _list as Array<Array>;
-    private var _group as Array?;
     private var _menu as WatchUi.Menu2?;
 
-    function initialize(list as Array<Array>, group as Array?, menu as WatchUi.Menu2?) {
+    function initialize(list as Array<Array>, menu as WatchUi.Menu2?) {
         Menu2InputDelegate.initialize();
         _list = list;
-        _group = group;
         _menu = menu;
     }
 
@@ -564,8 +566,8 @@ class DeviceMenuDelegate extends WatchUi.Menu2InputDelegate {
         }
         if (id == :head || id == :none) {
             return;
-        } else if (id == :all) {
-            groupAll(item);
+        } else if (id == :flows) {
+            DeviceMenu.openFlows();
             return;
         } else if (id == :refresh) {
             // Reads the devices again; the rows follow as they come in.
@@ -591,10 +593,10 @@ class DeviceMenuDelegate extends WatchUi.Menu2InputDelegate {
             return;
         } else if (id instanceof String) {
             if (Groups.isGroupId(id)) {
-                // The group the row was built from, so it opens what it shows.
+                // The group the row was built from, so it changes what it shows.
                 var group = Groups.find(DeviceMenu.shownGroups, id);
                 if (group != null) {
-                    DeviceMenu.openGroup(group);
+                    controlGroup(group, item);
                 }
             } else if (id.find("r:") == 0) {
                 var n = id.substring(2, id.length());
@@ -636,14 +638,9 @@ class DeviceMenuDelegate extends WatchUi.Menu2InputDelegate {
         }
     }
 
-    // The group screen's "All" row. On/off groups toggle: any member on ->
-    // all off, else all on. The others open the type's screen for all
-    // members.
-    private function groupAll(item as WatchUi.MenuItem) as Void {
-        var group = _group;
-        if (group == null) {
-            return;
-        }
+    // A group row. On/off groups toggle: any member on -> all off, else all
+    // on. The others open the type's screen for all members.
+    private function controlGroup(group as Array, item as WatchUi.MenuItem) as Void {
         var members = Groups.members(group, _list);
         if (members.size() == 0) {
             Ui.toast("Not loaded");

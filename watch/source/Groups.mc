@@ -210,26 +210,6 @@ module Groups {
         return Devices.stateLabel(e[Devices.VALUE]);
     }
 
-    // The group screen's first row: "All lights" or "All blinds".
-    function allName(group as Array) as String {
-        var type = group[G_TYPE];
-        return "onoff".equals(type) || "dim".equals(type) ? "All lights" : "All blinds";
-    }
-
-    // Its second line: "On", "Off" or "1 of 2 on" for on/off groups, else
-    // the row text.
-    function allLabel(group as Array, list as Array<Array>) as String {
-        if (!"onoff".equals(group[G_TYPE])) {
-            return label(group, list);
-        }
-        var m = members(group, list);
-        if (m.size() == 0) {
-            return "Not loaded";
-        }
-        var on = countOn(m);
-        return on == 0 ? "Off" : (on == m.size() ? "On" : on + " of " + m.size() + " on");
-    }
-
     // Glance line:"Lights On", "Lights 1/2 on", "Blinds 40%", "Blinds Open".
     function glanceText(group as Array, list as Array<Array>) as String {
         var name = group[G_NAME] as String;
