@@ -49,12 +49,12 @@ fun roomsInOrder(order: List<String>, deviceRooms: Map<String, String>): List<St
     orderedDeviceIds(order).mapNotNull { deviceRooms[it]?.takeIf { room -> room.isNotBlank() } }.distinct()
 
 /**
- * The watch's "layout": the mode and, for headings or folders, each room in
+ * The watch's "layout": the mode and, by room, each room in
  * the picked room order with its starred devices in item order. Devices with
  * no known room are left out (the watch puts them under "Other").
  */
 fun watchLayout(mode: String, order: List<String>, savedRooms: List<String>?, deviceRooms: Map<String, String>): HashMap<String, Any> {
-    val safeMode = mode.takeIf { it in LAYOUT_CHOICES } ?: LAYOUT_LIST
+    val safeMode = layoutChoice(mode)
     val rooms = ArrayList<Any>()
     if (safeMode != LAYOUT_LIST) {
         val devices = orderedDeviceIds(order)
@@ -178,7 +178,7 @@ fun sortedAZ(
     name: (String) -> String,
 ): SortedOrders {
     val byName = Comparator<String> { a, b -> NaturalOrder.compare(name(a), name(b)) }
-    if (mode !in LAYOUT_CHOICES || mode == LAYOUT_LIST) return SortedOrders(order.sortedWith(byName), roomOrder)
+    if (layoutChoice(mode) == LAYOUT_LIST) return SortedOrders(order.sortedWith(byName), roomOrder)
     var sorted = sortInSection(order, byName, ::isTopRef)
     val rooms = order.filterNot(::isTopRef).map { roomOf(it, deviceRooms) }.distinct()
     rooms.forEach { room -> sorted = sortInSection(sorted, byName) { !isTopRef(it) && roomOf(it, deviceRooms) == room } }
@@ -201,7 +201,7 @@ class WatchSorting(
     private var savedOrder by mutableStateOf(settings.watchOrder)
     private var savedRooms by mutableStateOf(settings.roomOrder)
 
-    /** One list, room headings or room folders. */
+    /** One list or by room (folders). */
     var layout by mutableStateOf(settings.listLayout)
         private set
 
@@ -224,9 +224,8 @@ class WatchSorting(
     }
 
     fun pickLayout(mode: String) {
-        if (mode !in LAYOUT_CHOICES) return
-        layout = mode
-        settings.listLayout = mode
+        layout = layoutChoice(mode)
+        settings.listLayout = layout
     }
 
     /** A drag in one list: [from] moves to where [to] was. */

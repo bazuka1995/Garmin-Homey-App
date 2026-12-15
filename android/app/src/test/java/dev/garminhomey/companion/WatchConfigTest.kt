@@ -350,11 +350,13 @@ class WatchConfigTest {
         settings.watchOrder = listOf("f:f1", "d3", "gone", "g:a", "d4", "d1", "d2")
         assertEquals(arrayListOf("f:f1", "d3", "g:a", "d4", "d1", "d2"), watchConfig(settings, 0)["order"])
 
-        // Room headings: rooms in order of their first device, devices in item order;
-        // d4 has no room (the watch puts it under Other), d5 isn't starred.
+        // An old saved "Room headings" goes as folders; rooms in order of their first
+        // device, devices in item order; d4 has no room (the watch puts it under Other),
+        // d5 isn't starred.
         settings.listLayout = LAYOUT_HEADINGS
+        assertEquals(LAYOUT_FOLDERS, settings.listLayout)
         val headings = watchConfig(settings, 0)["layout"] as HashMap<*, *>
-        assertEquals("headings", headings["mode"])
+        assertEquals("folders", headings["mode"])
         assertEquals(
             arrayListOf<Any>(
                 arrayListOf<Any>("Living room", arrayListOf("d3", "d1")),

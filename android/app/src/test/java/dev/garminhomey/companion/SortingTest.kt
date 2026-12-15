@@ -152,7 +152,8 @@ class SortingTest {
         // Switching layouts keeps both orders.
         val kept = sorting.order to sorting.roomOrder
         sorting.pickLayout(LAYOUT_LIST)
-        sorting.pickLayout(LAYOUT_HEADINGS)
+        sorting.pickLayout(LAYOUT_HEADINGS) // no longer offered: it becomes folders
+        assertEquals(LAYOUT_FOLDERS, sorting.layout)
         assertEquals(kept, sorting.order to sorting.roomOrder)
 
         // A new star goes at the end, an unstarred one drops out, and it persists.
@@ -160,7 +161,7 @@ class SortingTest {
         sorting.sync()
         assertEquals(kept.first.filter { it != "d2" } + "d6", settings.watchOrder)
         val reopened = WatchSorting(settings, refs = { watchRefs(favs, settings.groups, settings.starredFlows) }, deviceRooms = { settings.deviceRooms })
-        assertEquals(LAYOUT_HEADINGS, reopened.layout)
+        assertEquals(LAYOUT_FOLDERS, reopened.layout)
         assertEquals(settings.watchOrder, reopened.order)
         assertEquals(listOf("Living room"), reopened.roomOrder)
     }

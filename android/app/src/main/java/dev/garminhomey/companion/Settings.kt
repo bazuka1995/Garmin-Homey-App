@@ -130,10 +130,10 @@ class Settings(context: Context) {
         get() = stringList(prefs.getString("watchOrder", null))
         set(value) = putStringList("watchOrder", value)
 
-    /** How the watch lists things: [LAYOUT_LIST], [LAYOUT_HEADINGS] or [LAYOUT_FOLDERS]. */
+    /** How the watch lists things: [LAYOUT_LIST] or [LAYOUT_FOLDERS] (see [layoutChoice]). */
     var listLayout: String
-        get() = prefs.getString("listLayout", LAYOUT_LIST).takeIf { it in LAYOUT_CHOICES } ?: LAYOUT_LIST
-        set(value) = prefs.edit().putString("listLayout", value.takeIf { it in LAYOUT_CHOICES } ?: LAYOUT_LIST).apply()
+        get() = layoutChoice(prefs.getString("listLayout", LAYOUT_LIST))
+        set(value) = prefs.edit().putString("listLayout", layoutChoice(value)).apply()
 
     /** Room names in the order picked on the Sorting tab; null until first saved. */
     var roomOrder: List<String>?
@@ -228,11 +228,22 @@ val FACE_CHOICES = listOf(FACE_LIGHTS, FACE_DEVICE, FACE_TEMP, FACE_BATTERY)
 /** Whether a watch face choice shows one picked device. */
 fun faceNeedsId(show: String): Boolean = show == FACE_DEVICE || show == FACE_TEMP
 
-/** How the watch lists things: one list, headings per room, or a folder per room. */
+/**
+ * How the watch lists things: one list, or a folder per room ("By room").
+ * "headings" (a heading per room) is still understood by the watch, but the
+ * phone no longer offers it: a saved "headings" reads as folders.
+ */
 const val LAYOUT_LIST = "list"
 const val LAYOUT_HEADINGS = "headings"
 const val LAYOUT_FOLDERS = "folders"
-val LAYOUT_CHOICES = listOf(LAYOUT_LIST, LAYOUT_HEADINGS, LAYOUT_FOLDERS)
+val LAYOUT_CHOICES = listOf(LAYOUT_LIST, LAYOUT_FOLDERS)
+
+/** [mode] as one of [LAYOUT_CHOICES]: headings become folders, anything unknown one list. */
+fun layoutChoice(mode: String?): String = when {
+    mode == LAYOUT_HEADINGS -> LAYOUT_FOLDERS
+    mode != null && mode in LAYOUT_CHOICES -> mode
+    else -> LAYOUT_LIST
+}
 
 /** Glance line choices; any other value is a device ID. */
 const val GLANCE_SUMMARY = "summary"
