@@ -192,3 +192,7 @@ The simulator opens on the glance. Click the watch's top-right (START) button, o
 | Blind moves the wrong way | Your blind uses the reverse scale (0% open). Say so and the apps can be flipped. |
 | Android asks to uninstall first | The phone app was built on another computer. Uninstall **Homey Watch** and install again. |
 | Build error "invalid device" | The device IDs in `watch/manifest.xml` don't match the SDK. Check the names in `%APPDATA%\Garmin\ConnectIQ\Devices`. |
+
+## Licence
+
+[MIT](LICENSE). Homey is a trademark of Athom, and Garmin, fēnix and Connect IQ are trademarks of Garmin. This project is not made or endorsed by either company.
