@@ -2,7 +2,12 @@ package dev.garminhomey.companion.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,7 +49,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -54,11 +58,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,7 +78,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -91,6 +94,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.garminhomey.companion.BlindLook
 import dev.garminhomey.companion.DeviceGroup
@@ -99,7 +104,6 @@ import dev.garminhomey.companion.HomeyDevice
 import dev.garminhomey.companion.HomeyViewModel
 import dev.garminhomey.companion.Kind
 import dev.garminhomey.companion.LAYOUT_FOLDERS
-import dev.garminhomey.companion.LAYOUT_HEADINGS
 import dev.garminhomey.companion.LAYOUT_LIST
 import dev.garminhomey.companion.StarredFlow
 import dev.garminhomey.companion.blindLook
@@ -107,6 +111,7 @@ import dev.garminhomey.companion.isFlowRef
 import dev.garminhomey.companion.isGroupId
 import dev.garminhomey.companion.roomOf
 import dev.garminhomey.companion.watchRoomName
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableColumn
 import sh.calvin.reorderable.ReorderableItem
@@ -236,15 +241,13 @@ fun SortingScreen(vm: HomeyViewModel, onControls: (() -> Unit)?) {
 
 private val LayoutChoices = listOf(
     LAYOUT_LIST to "One list",
-    LAYOUT_HEADINGS to "Room headings",
-    LAYOUT_FOLDERS to "Room folders",
+    LAYOUT_FOLDERS to "By room",
 )
 
 /** What each layout looks like on the watch, in words. */
 private val LayoutHelpTexts = listOf(
     LAYOUT_LIST to "Everything in one scrolling list, in the order you set below.",
-    LAYOUT_HEADINGS to "Flows and groups at the top, then your devices under a heading for each room.",
-    LAYOUT_FOLDERS to "Flows and groups at the top, then one row per room. Tap a room on the watch to see its devices.",
+    LAYOUT_FOLDERS to "Group devices by room. Tap a group to see its devices.",
 )
 
 /** The Sorting tab without the view model, so it can be previewed and tested. */
@@ -263,7 +266,7 @@ fun SortingContent(
     listState: LazyListState = rememberLazyListState(),
 ) {
     val colors = MaterialTheme.colorScheme
-    val byRoom = layout == LAYOUT_HEADINGS || layout == LAYOUT_FOLDERS
+    val byRoom = layout != LAYOUT_LIST
     val haptics = LocalHapticFeedback.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -286,9 +289,20 @@ fun SortingContent(
         }
         haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
     }
-    // The title doesn't grow or shrink during a drag: that would shift the
-    // whole list under the finger.
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { !reorder.isAnyItemDragging })
+    // While a room opens or closes, the rows below follow it frame by frame
+    // instead of each chasing its new place with its own spring (which jitters).
+    var resizing by remember { mutableIntStateOf(0) }
+    val placement: FiniteAnimationSpec<IntOffset>? =
+        if (resizing > 0) null else spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold)
+    val toggleRoom = { key: String ->
+        open = if (key in open) open - key else open + key
+        scope.launch {
+            resizing++
+            delay(RoomResizeMillis)
+            resizing--
+        }
+        Unit
+    }
 
     val sortAZ = {
         actions.onSortAZ()
@@ -300,21 +314,11 @@ fun SortingContent(
         Unit
     }
 
+    // No collapsing title bar here: the title is the list's first row and
+    // scrolls away with it. A bar that grows or shrinks (or snaps after a
+    // fling) moves the whole list, and a row held for dragging with it.
     Scaffold(
-        modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = colors.surfaceContainer,
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text("Sorting") },
-                subtitle = { Text("Order of things on your watch") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.surfaceContainer,
-                    scrolledContainerColor = colors.surfaceContainer,
-                ),
-                scrollBehavior = scroll,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-        },
         snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = BottomBarSpace - 24.dp)) },
     ) { padding ->
         val fade = colors.surfaceContainer
@@ -326,7 +330,7 @@ fun SortingContent(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
-                // Rows fade out under the title instead of being cut off by it.
+                // Rows fade out at the top instead of being cut off.
                 .drawWithContent {
                     drawContent()
                     if (listState.canScrollBackward) {
@@ -335,8 +339,10 @@ fun SortingContent(
                     }
                 },
         ) {
-            // Always first and never dragged, so a dragged row is never the
-            // list's first item (which LazyColumn keeps in place, jumping the rest).
+            // The title and layout card come first and are never dragged, so a
+            // dragged row is never the list's first item (which LazyColumn
+            // keeps in place, jumping the rest).
+            item(key = "header", contentType = "header") { SortingHeader() }
             item(key = "layout", contentType = "layout") { LayoutCard(layout, actions.onLayout) }
             if (items.isEmpty()) {
                 item(key = "empty") { SortingEmptyState(onControls) }
@@ -397,16 +403,16 @@ fun SortingContent(
                 val movable = rooms.filter { !it.other }
                 itemsIndexed(rooms, key = { _, it -> it.key }, contentType = { _, _ -> "room" }) { index, room ->
                     val expanded = room.key in open
-                    val toggle = { open = if (expanded) open - room.key else open + room.key }
+                    val toggle = { toggleRoom(room.key) }
                     if (room.other) {
                         // Fixed at the end, like on the watch: no handle.
                         RoomCard(
                             room, index, rooms.size, dragging = false, expanded = expanded, onToggle = toggle,
                             onMoveRoom = null, handle = null, actions = actions, haptics = haptics,
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(placementSpec = placement),
                         )
                     } else {
-                        ReorderableItem(reorder, key = room.key) { dragging ->
+                        ReorderableItem(reorder, key = room.key, animateItemModifier = Modifier.animateItem(placementSpec = placement)) { dragging ->
                             val at = movable.indexOf(room)
                             RoomCard(
                                 room, index, rooms.size, dragging = dragging, expanded = expanded, onToggle = toggle,
@@ -437,7 +443,7 @@ fun SortingContent(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp),
+                    modifier = Modifier.animateItem(placementSpec = placement).fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp),
                 )
             }
         }
@@ -449,8 +455,23 @@ private const val TOP = "top:"
 private const val ROOM = "room:"
 private const val OTHER_KEY = "other"
 
-/** How far rows fade out under the title. */
+/** How far rows fade out at the top. */
 private val TopFade = 20.dp
+
+/** How a room opens and closes; rows below follow without their own spring for [RoomResizeMillis]. */
+private val RoomResize = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntSize.VisibilityThreshold)
+private const val RoomResizeMillis = 500L
+
+/** The tab title, as big as the other tabs' titles before they collapse, but part of the list. */
+@Composable
+private fun SortingHeader() {
+    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = SortingHeaderTop, bottom = 4.dp)) {
+        Text("Sorting", style = MaterialTheme.typography.displaySmall, modifier = Modifier.semantics { heading() })
+        Text("Order of things on your watch", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private val SortingHeaderTop = 64.dp
 
 /**
  * A section title with a small "Sort A–Z" icon button at its right, centred on
@@ -489,7 +510,7 @@ private fun Note(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** One list, room headings or room folders, with a line on each. */
+/** One list or by room, with a line on each. */
 @Composable
 private fun LayoutCard(layout: String, onLayout: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -512,8 +533,7 @@ private fun LayoutCard(layout: String, onLayout: (String) -> Unit) {
                                 else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                             },
                             contentPadding = PaddingValues(horizontal = 6.dp),
-                            // Wider for longer names, so "Room headings" fits on a phone.
-                            modifier = Modifier.weight(label.length.toFloat()).semantics { role = Role.RadioButton },
+                            modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
                         ) {
                             Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                         }
@@ -709,8 +729,8 @@ private fun RoomCard(
         }
         AnimatedVisibility(
             visible = expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = expandVertically(RoomResize, expandFrom = Alignment.Top) + fadeIn(tween(200, delayMillis = 60)),
+            exit = shrinkVertically(RoomResize, shrinkTowards = Alignment.Top) + fadeOut(tween(120)),
         ) {
             RoomDevices(room, actions, haptics)
         }

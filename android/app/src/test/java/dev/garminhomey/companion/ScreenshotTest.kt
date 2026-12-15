@@ -583,7 +583,7 @@ class SortingScreenshotTest {
         }
         compose.onNodeWithText("Window blind").assertExists()
         compose.onNodeWithText("Rooms").assertDoesNotExist()
-        layout = LAYOUT_HEADINGS
+        layout = LAYOUT_FOLDERS
         compose.onNodeWithText("Rooms").assertExists()
         compose.onNodeWithText("Top of the list").assertExists()
         compose.onNodeWithText("Good morning").assertExists()
