@@ -14,6 +14,9 @@ import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -141,7 +144,19 @@ fun HomeyBottomBar(
             }
         },
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // A fixed width, room for every icon plus the longest label, so the pill
+        // never changes size (and, being centred, never shifts) when the tab changes.
+        val measurer = rememberTextMeasurer()
+        val labelStyle = MaterialTheme.typography.labelLarge
+        val density = LocalDensity.current
+        val widestLabel = with(density) {
+            tabs.maxOf { measurer.measure(it.label, labelStyle, maxLines = 1).size.width }.toDp()
+        }
+        val rowWidth = TabItemWidth * tabs.size + TabSpacing * (tabs.size - 1) + LabelGap + widestLabel + 2.dp
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(TabSpacing, Alignment.CenterHorizontally),
+            modifier = Modifier.width(rowWidth),
+        ) {
             tabs.forEach { tab ->
                 TabItem(tab, selected = tab == selected, onClick = { onSelect(tab) })
             }
@@ -149,9 +164,16 @@ fun HomeyBottomBar(
     }
 }
 
+/** A tab without its label: 14 dp padding, the 24 dp icon, 14 dp padding. */
+private val TabItemWidth = 52.dp
+private val TabSpacing = 4.dp
+private val LabelGap = 8.dp
+
 @Composable
 private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
-    val spatial = MaterialTheme.motionScheme.fastSpatialSpec<IntSize>()
+    // The same smooth curve for the label growing and shrinking (no spring
+    // overshoot), so the old and new labels trade width in step.
+    val spatial = tween<IntSize>(durationMillis = 250, easing = FastOutSlowInEasing)
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
         if (selected) colors.primary else colors.primaryContainer.copy(alpha = 0f),
@@ -181,7 +203,13 @@ private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
                 enter = fadeIn() + expandHorizontally(spatial),
                 exit = fadeOut() + shrinkHorizontally(spatial),
             ) {
-                Text(tab.label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp))
+                Text(
+                    tab.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(start = LabelGap),
+                )
             }
         }
     }
