@@ -1,6 +1,13 @@
 package dev.garminhomey.companion.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,16 +18,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MeetingRoom
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Power
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.ToggleOn
@@ -29,21 +41,38 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -51,12 +80,19 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.garminhomey.companion.BlindLook
 import dev.garminhomey.companion.DeviceGroup
 import dev.garminhomey.companion.GroupType
 import dev.garminhomey.companion.HomeyDevice
@@ -67,10 +103,12 @@ import dev.garminhomey.companion.LAYOUT_HEADINGS
 import dev.garminhomey.companion.LAYOUT_LIST
 import dev.garminhomey.companion.StarredFlow
 import dev.garminhomey.companion.blindLook
-import dev.garminhomey.companion.BlindLook
 import dev.garminhomey.companion.isFlowRef
 import dev.garminhomey.companion.isGroupId
-import dev.garminhomey.companion.orderedDeviceIds
+import dev.garminhomey.companion.roomOf
+import dev.garminhomey.companion.watchRoomName
+import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableColumn
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -89,8 +127,18 @@ data class SortItem(
     val advanced: Boolean = false,
 )
 
-/** A room on the Sorting tab and how many starred devices are in it. */
-data class SortRoom(val name: String, val devices: Int)
+/**
+ * A room on the Sorting tab with its starred devices in their order. [other]
+ * is the last one, for devices in no room: it stays at the end (the watch's
+ * "Other").
+ */
+data class SortRoom(val name: String, val devices: List<SortItem>, val other: Boolean = false) {
+    /** Its key in the list; unique, and never the same as an item's. */
+    val key: String get() = if (other) OTHER_KEY else ROOM + name
+
+    /** As the watch shows it. */
+    val label: String get() = if (other) "Other" else watchRoomName(name)
+}
 
 /** The rows for [order], named from what's loaded (a device that hasn't loaded yet is "Starred device"). */
 fun sortItems(order: List<String>, devices: List<HomeyDevice>, groups: List<DeviceGroup>, flows: List<StarredFlow>): List<SortItem> {
@@ -114,25 +162,74 @@ fun sortItems(order: List<String>, devices: List<HomeyDevice>, groups: List<Devi
     }
 }
 
-/** The rooms in [roomOrder] with their number of starred devices. */
-fun sortRooms(roomOrder: List<String>, order: List<String>, deviceRooms: Map<String, String>): List<SortRoom> {
-    val devices = orderedDeviceIds(order)
-    return roomOrder.map { room -> SortRoom(room, devices.count { deviceRooms[it] == room }) }
+/**
+ * The rooms in [roomOrder], each with its devices from [items] in item order,
+ * and last "Other" for devices with no room (when there are any). This is
+ * what the watch gets in room layouts (see watchLayout).
+ */
+fun sortRooms(roomOrder: List<String>, items: List<SortItem>, deviceRooms: Map<String, String>): List<SortRoom> {
+    val devices = items.filter { it.kind == SortKind.DEVICE }
+    val rooms = roomOrder.map { room -> SortRoom(room, devices.filter { roomOf(it.ref, deviceRooms) == room }) }
+        .filter { it.devices.isNotEmpty() }
+    val placed = rooms.mapTo(HashSet()) { it.name }
+    val other = devices.filter { roomOf(it.ref, deviceRooms).let { room -> room.isEmpty() || room !in placed } }
+    return if (other.isEmpty()) rooms else rooms + SortRoom("", other, other = true)
 }
+
+/** The Flows and groups, which room layouts put above the rooms. */
+fun topItems(items: List<SortItem>): List<SortItem> = items.filter { it.kind != SortKind.DEVICE }
+
+/**
+ * Whether a drag from the row with key [from] may move it to [to]: only
+ * within one section (the one list, the Flows and groups at the top, or the
+ * rooms). Headers, notes and "Other" have no section and never move.
+ */
+fun sameSection(from: Any?, to: Any?): Boolean {
+    val a = sectionOf(from) ?: return false
+    return a == sectionOf(to)
+}
+
+private fun sectionOf(key: Any?): String? {
+    val k = key as? String ?: return null
+    return listOf(ITEM, TOP, ROOM).firstOrNull { k.startsWith(it) }
+}
+
+/** What the Sorting tab can do. */
+class SortingActions(
+    val onLayout: (String) -> Unit = {},
+    /** A drag in one list. */
+    val onMoveItem: (from: String, to: String) -> Unit = { _, _ -> },
+    /** A drag among the Flows and groups above the rooms. */
+    val onMoveTop: (from: String, to: String) -> Unit = { _, _ -> },
+    /** A drag inside one room (or "Other"). */
+    val onMoveInRoom: (from: String, to: String) -> Unit = { _, _ -> },
+    val onMoveRoom: (from: String, to: String) -> Unit = { _, _ -> },
+    /** Takes it off the watch (unstars it). */
+    val onRemove: (SortItem) -> Unit = {},
+    val onSortAZ: () -> Unit = {},
+    val onUndoSort: () -> Unit = {},
+)
 
 @Composable
 fun SortingScreen(vm: HomeyViewModel, onControls: (() -> Unit)?) {
-    val order = vm.watchOrder
+    val sorting = vm.sorting
+    val items = sortItems(sorting.order, vm.devices, vm.groups, vm.starredFlows)
     SortingContent(
-        items = sortItems(order, vm.devices, vm.groups, vm.starredFlows),
-        layout = vm.listLayout,
-        onLayout = vm::pickListLayout,
-        rooms = sortRooms(vm.roomOrder, order, vm.deviceRooms),
-        onMoveItem = vm::moveWatchItem,
-        onRemove = { item ->
-            if (item.kind == SortKind.FLOW) vm.unstarFlow(item.ref.removePrefix("f:")) else vm.toggleFavourite(item.ref)
-        },
-        onMoveRoom = vm::moveRoom,
+        items = items,
+        layout = sorting.layout,
+        rooms = sortRooms(sorting.roomOrder, items, vm.deviceRooms),
+        actions = SortingActions(
+            onLayout = sorting::pickLayout,
+            onMoveItem = sorting::moveItem,
+            onMoveTop = sorting::moveTop,
+            onMoveInRoom = sorting::moveInRoom,
+            onMoveRoom = sorting::moveRoom,
+            onRemove = { item ->
+                if (item.kind == SortKind.FLOW) vm.unstarFlow(item.ref.removePrefix("f:")) else vm.toggleFavourite(item.ref)
+            },
+            onSortAZ = vm::sortWatchAZ,
+            onUndoSort = sorting::undoSort,
+        ),
         onControls = onControls,
     )
 }
@@ -143,39 +240,64 @@ private val LayoutChoices = listOf(
     LAYOUT_FOLDERS to "Room folders",
 )
 
+/** What each layout looks like on the watch, in words. */
+private val LayoutHelpTexts = listOf(
+    LAYOUT_LIST to "Everything in one scrolling list, in the order you set below.",
+    LAYOUT_HEADINGS to "Flows and groups at the top, then your devices under a heading for each room.",
+    LAYOUT_FOLDERS to "Flows and groups at the top, then one row per room. Tap a room on the watch to see its devices.",
+)
+
 /** The Sorting tab without the view model, so it can be previewed and tested. */
 @Composable
 fun SortingContent(
+    /** Everything starred, in watch order. */
     items: List<SortItem>,
     layout: String,
-    onLayout: (String) -> Unit,
+    /** The rooms for room layouts (see [sortRooms]). */
     rooms: List<SortRoom>,
-    onMoveItem: (from: String, to: String) -> Unit,
-    onRemove: (SortItem) -> Unit,
-    onMoveRoom: (from: String, to: String) -> Unit,
+    actions: SortingActions,
     /** Opens Controls, to star things. */
     onControls: (() -> Unit)?,
+    /** Rooms shown open at first, by key (for screenshots). */
+    openRooms: Set<String> = emptySet(),
+    listState: LazyListState = rememberLazyListState(),
 ) {
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val colors = MaterialTheme.colorScheme
-    val byRoom = layout != LAYOUT_LIST
+    val byRoom = layout == LAYOUT_HEADINGS || layout == LAYOUT_FOLDERS
     val haptics = LocalHapticFeedback.current
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var open by rememberSaveable { mutableStateOf(openRooms.toList()) }
 
-    val listState = rememberLazyListState()
-    val reorder = rememberReorderableLazyListState(listState) { from, to ->
-        val a = from.key as? String ?: return@rememberReorderableLazyListState
-        val b = to.key as? String ?: return@rememberReorderableLazyListState
-        // Items and rooms are separate lists: a drag over the other list moves nothing (and doesn't tick).
+    // Autoscroll while dragging starts at the edges of what can be seen: above
+    // the floating pill, not under it.
+    val reorder = rememberReorderableLazyListState(
+        listState,
+        scrollThresholdPadding = PaddingValues(bottom = BottomBarSpace),
+    ) { from, to ->
+        // Rows move only within their own section; a drag over another section moves nothing (and doesn't tick).
+        if (!sameSection(from.key, to.key)) return@rememberReorderableLazyListState
+        val a = from.key as String
+        val b = to.key as String
         when {
-            a.startsWith(ITEM) && b.startsWith(ITEM) -> {
-                onMoveItem(a.removePrefix(ITEM), b.removePrefix(ITEM))
-                haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-            }
-            a.startsWith(ROOM) && b.startsWith(ROOM) -> {
-                onMoveRoom(a.removePrefix(ROOM), b.removePrefix(ROOM))
-                haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-            }
+            a.startsWith(ITEM) -> actions.onMoveItem(a.removePrefix(ITEM), b.removePrefix(ITEM))
+            a.startsWith(TOP) -> actions.onMoveTop(a.removePrefix(TOP), b.removePrefix(TOP))
+            else -> actions.onMoveRoom(a.removePrefix(ROOM), b.removePrefix(ROOM))
         }
+        haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+    }
+    // The title doesn't grow or shrink during a drag: that would shift the
+    // whole list under the finger.
+    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { !reorder.isAnyItemDragging })
+
+    val sortAZ = {
+        actions.onSortAZ()
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar("Sorted A–Z", actionLabel = "Undo", duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) actions.onUndoSort()
+        }
+        Unit
     }
 
     Scaffold(
@@ -193,35 +315,64 @@ fun SortingContent(
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
         },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = BottomBarSpace - 24.dp)) },
     ) { padding ->
+        val fade = colors.surfaceContainer
         LazyColumn(
             state = listState,
+            // Room to scroll the last row and the hint above the floating pill and watch button.
             contentPadding = PaddingValues(bottom = BottomBarSpace),
             verticalArrangement = Arrangement.spacedBy(GroupGap),
-            modifier = Modifier.padding(padding).fillMaxSize(),
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                // Rows fade out under the title instead of being cut off by it.
+                .drawWithContent {
+                    drawContent()
+                    if (listState.canScrollBackward) {
+                        val h = TopFade.toPx()
+                        drawRect(Brush.verticalGradient(listOf(fade, fade.copy(alpha = 0f)), endY = h), size = Size(size.width, h))
+                    }
+                },
         ) {
-            item(key = "layout") { LayoutCard(layout, onLayout) }
+            // Always first and never dragged, so a dragged row is never the
+            // list's first item (which LazyColumn keeps in place, jumping the rest).
+            item(key = "layout", contentType = "layout") { LayoutCard(layout, actions.onLayout) }
             if (items.isEmpty()) {
                 item(key = "empty") { SortingEmptyState(onControls) }
                 return@LazyColumn
             }
-            item(key = "itemsTitle") { SectionTitle(if (byRoom) "Flows, groups and devices" else "On your watch") }
-            itemsIndexed(items, key = { _, it -> ITEM + it.ref }) { index, item ->
-                ReorderableItem(reorder, key = ITEM + item.ref) { dragging ->
+            item(key = "listTitle", contentType = "title") {
+                ListTitle(
+                    if (byRoom) "Top of the list" else "On your watch",
+                    canSort = items.size > 1,
+                    onSortAZ = sortAZ,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+            val listed = if (byRoom) topItems(items) else items
+            val prefix = if (byRoom) TOP else ITEM
+            val moveListed = if (byRoom) actions.onMoveTop else actions.onMoveItem
+            if (byRoom && listed.isEmpty()) {
+                item(key = "topEmpty", contentType = "note") {
+                    Note(
+                        "No starred Flows or groups. Star them on Flows or Controls and they show here, above the rooms.",
+                        Modifier.animateItem(),
+                    )
+                }
+            }
+            itemsIndexed(listed, key = { _, it -> prefix + it.ref }, contentType = { _, _ -> "row" }) { index, item ->
+                ReorderableItem(reorder, key = prefix + item.ref) { dragging ->
                     SortRow(
                         icon = { ItemIcon(item) },
                         title = item.name,
                         label = item.kind.label + if (item.advanced) " · Advanced" else "",
                         index = index,
-                        count = items.size,
+                        count = listed.size,
                         dragging = dragging,
-                        onMove = { to -> items.getOrNull(to)?.let { onMoveItem(item.ref, it.ref) } },
-                        onRemove = { onRemove(item) },
+                        onMove = { to -> listed.getOrNull(to)?.let { moveListed(item.ref, it.ref) } },
+                        onRemove = { actions.onRemove(item) },
                         handle = Modifier.draggableHandle(
-                            onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
-                            onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.GestureEnd) },
-                        ),
-                        longPress = Modifier.longPressDraggableHandle(
                             onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
                             onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.GestureEnd) },
                         ),
@@ -229,62 +380,64 @@ fun SortingContent(
                 }
             }
             if (byRoom) {
-                item(key = "roomsTitle") { SectionTitle("Rooms") }
-                item(key = "roomsNote") {
-                    Text(
-                        "On the watch, Flows and groups come first, then these rooms. A device's place in the list " +
-                            "above sets its place in its room. Devices with no room go under Other, at the end.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                item(key = "roomsTitle", contentType = "title") {
+                    SectionTitle("Rooms", Modifier.animateItem().semantics { heading() })
+                }
+                item(key = "roomsNote", contentType = "note") {
+                    Note(
+                        if (rooms.any { !it.other }) {
+                            "Drag a room by its handle to move it with its devices. Tap a room to see its devices and put them in order."
+                        } else {
+                            "None of your starred devices has a room yet. Open Controls to load them. " +
+                                "If this stays, your API key may need View zones."
+                        },
+                        Modifier.animateItem(),
                     )
                 }
-                if (rooms.isEmpty()) {
-                    item(key = "noRooms") {
-                        Text(
-                            "None of your starred devices has a room yet. Open Controls to load them. " +
-                                "If this stays, your API key may need View zones.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 20.dp),
+                val movable = rooms.filter { !it.other }
+                itemsIndexed(rooms, key = { _, it -> it.key }, contentType = { _, _ -> "room" }) { index, room ->
+                    val expanded = room.key in open
+                    val toggle = { open = if (expanded) open - room.key else open + room.key }
+                    if (room.other) {
+                        // Fixed at the end, like on the watch: no handle.
+                        RoomCard(
+                            room, index, rooms.size, dragging = false, expanded = expanded, onToggle = toggle,
+                            onMoveRoom = null, handle = null, actions = actions, haptics = haptics,
+                            modifier = Modifier.animateItem(),
                         )
-                    }
-                }
-                itemsIndexed(rooms, key = { _, it -> ROOM + it.name }) { index, room ->
-                    ReorderableItem(reorder, key = ROOM + room.name) { dragging ->
-                        SortRow(
-                            icon = {
-                                ShapeIcon(
-                                    Icons.Rounded.MeetingRoom, MaterialShapes.Square.toShape(),
-                                    colors.secondaryContainer, colors.onSecondaryContainer,
-                                )
-                            },
-                            title = room.name,
-                            label = if (room.devices == 1) "1 device" else "${room.devices} devices",
-                            index = index,
-                            count = rooms.size,
-                            dragging = dragging,
-                            onMove = { to -> rooms.getOrNull(to)?.let { onMoveRoom(room.name, it.name) } },
-                            onRemove = null,
-                            handle = Modifier.draggableHandle(
-                                onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
-                                onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.GestureEnd) },
-                            ),
-                            longPress = Modifier.longPressDraggableHandle(
-                                onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
-                                onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.GestureEnd) },
-                            ),
-                        )
+                    } else {
+                        ReorderableItem(reorder, key = room.key) { dragging ->
+                            val at = movable.indexOf(room)
+                            RoomCard(
+                                room, index, rooms.size, dragging = dragging, expanded = expanded, onToggle = toggle,
+                                onMoveRoom = { to ->
+                                    // TalkBack's Move up/down, among the rooms that move.
+                                    movable.getOrNull(at + to)?.let { actions.onMoveRoom(room.name, it.name) }
+                                },
+                                handle = Modifier.draggableHandle(
+                                    onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
+                                    onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.GestureEnd) },
+                                ),
+                                actions = actions,
+                                haptics = haptics,
+                                canMoveUp = at > 0,
+                                canMoveDown = at < movable.size - 1,
+                            )
+                        }
                     }
                 }
             }
-            item(key = "footer") {
+            item(key = "footer", contentType = "note") {
                 Text(
-                    "Drag the handle, or hold a row, to move it. Then tap the watch button to send the new order.",
+                    if (byRoom) {
+                        "Devices with no room in Homey go under Other, at the end. Tap the watch button to send the new order."
+                    } else {
+                        "Drag the handle on the right of a row to move it. Then tap the watch button to send the new order."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp),
+                    modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp),
                 )
             }
         }
@@ -292,7 +445,49 @@ fun SortingContent(
 }
 
 private const val ITEM = "item:"
+private const val TOP = "top:"
 private const val ROOM = "room:"
+private const val OTHER_KEY = "other"
+
+/** How far rows fade out under the title. */
+private val TopFade = 20.dp
+
+/**
+ * A section title with a small "Sort A–Z" icon button at its right, centred on
+ * the title's line. The paddings keep the same height and text position as a
+ * plain [SectionTitle] (20 dp above, 8 dp below a 20 dp line).
+ */
+@Composable
+private fun ListTitle(text: String, canSort: Boolean, onSortAZ: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        FilledTonalIconButton(
+            onClick = onSortAZ,
+            enabled = canSort,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(Icons.Rounded.SortByAlpha, contentDescription = "Sort A to Z", modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun Note(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+    )
+}
 
 /** One list, room headings or room folders, with a line on each. */
 @Composable
@@ -324,10 +519,10 @@ private fun LayoutCard(layout: String, onLayout: (String) -> Unit) {
                         }
                     }
                 }
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LayoutHelp("One list", "everything in the order below.", layout == LAYOUT_LIST)
-                    LayoutHelp("Room headings", "devices under a heading for each room.", layout == LAYOUT_HEADINGS)
-                    LayoutHelp("Room folders", "one row per room; open it to see its devices.", layout == LAYOUT_FOLDERS)
+                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LayoutHelpTexts.forEach { (mode, text) ->
+                        LayoutHelp(LayoutChoices.first { it.first == mode }.second, text, layout == mode)
+                    }
                 }
             }
         }
@@ -338,10 +533,10 @@ private fun LayoutCard(layout: String, onLayout: (String) -> Unit) {
 private fun LayoutHelp(name: String, text: String, selected: Boolean) {
     val colors = MaterialTheme.colorScheme
     Text(
-        androidx.compose.ui.text.buildAnnotatedString {
-            pushStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold))
-            append(name)
-            pop()
+        buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = if (selected) colors.primary else colors.onSurfaceVariant)) {
+                append(name)
+            }
             append(": $text")
         },
         style = MaterialTheme.typography.bodyMedium,
@@ -350,9 +545,28 @@ private fun LayoutHelp(name: String, text: String, selected: Boolean) {
 }
 
 /**
- * A row that can be dragged: icon, title, a small label, a remove button
- * (when [onRemove] isn't null) and the drag handle. TalkBack gets "Move up"
- * and "Move down" actions ([onMove] with the new index).
+ * Corners for row [index] of [count] in a group, eased rather than switched
+ * when a drag changes which row is first or last. A dragged row is rounded
+ * all round.
+ */
+@Composable
+private fun animatedGroupShape(index: Int, count: Int, dragging: Boolean, outer: Dp = 24.dp, inner: Dp = 6.dp): Shape {
+    val top by animateDpAsState(if (dragging || index == 0) outer else inner, label = "top corners")
+    val bottom by animateDpAsState(if (dragging || index == count - 1) outer else inner, label = "bottom corners")
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** TalkBack's "Move up" and "Move down" for a row ([onMove] with -1 or +1 places). */
+private fun moveActions(canUp: Boolean, canDown: Boolean, onMove: (Int) -> Unit) = buildList {
+    if (canUp) add(CustomAccessibilityAction("Move up") { onMove(-1); true })
+    if (canDown) add(CustomAccessibilityAction("Move down") { onMove(1); true })
+}
+
+/**
+ * A row that can be dragged by its handle: icon, title, a small label, a
+ * remove button (when [onRemove] isn't null) and the handle. TalkBack gets
+ * "Move up" and "Move down" ([onMove] with the new index). [inRoom] rows sit
+ * inside a room card.
  */
 @Composable
 private fun SortRow(
@@ -365,28 +579,26 @@ private fun SortRow(
     onMove: (Int) -> Unit,
     onRemove: (() -> Unit)?,
     handle: Modifier,
-    longPress: Modifier,
+    inRoom: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "drag elevation")
-    val actions = buildList {
-        if (index > 0) add(CustomAccessibilityAction("Move up") { onMove(index - 1); true })
-        if (index < count - 1) add(CustomAccessibilityAction("Move down") { onMove(index + 1); true })
-    }
+    val actions = moveActions(index > 0, index < count - 1) { onMove(index + it) }
     Card(
-        // While dragged it's a card of its own, rounded all round.
-        shape = if (dragging) groupShape(0, 1) else groupShape(index, count),
+        shape = if (inRoom) animatedGroupShape(index, count, dragging, outer = 16.dp, inner = 4.dp) else animatedGroupShape(index, count, dragging),
         colors = CardDefaults.cardColors(
-            containerColor = if (dragging) colors.surfaceContainerHighest else colors.surfaceBright,
+            containerColor = when {
+                dragging -> colors.surfaceContainerHighest
+                inRoom -> colors.surfaceContainerLow
+                else -> colors.surfaceBright
+            },
             contentColor = colors.onSurface,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = elevation),
-        modifier = Modifier
-            .padding(horizontal = 16.dp)
-            .then(longPress),
+        modifier = Modifier.padding(horizontal = if (inRoom) 8.dp else 16.dp),
     ) {
         Row(
-            Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.padding(start = if (inRoom) 12.dp else 16.dp, end = 4.dp, top = if (inRoom) 6.dp else 10.dp, bottom = if (inRoom) 6.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             icon()
@@ -406,14 +618,137 @@ private fun SortRow(
                     Icon(Icons.Rounded.Close, contentDescription = "Remove $title from watch", tint = colors.onSurfaceVariant)
                 }
             }
-            Box(
-                handle.size(48.dp).semantics {
-                    contentDescription = "Drag to move $title"
-                    customActions = actions
-                },
-                contentAlignment = Alignment.Center,
+            DragHandle(title, actions, handle)
+        }
+    }
+}
+
+@Composable
+private fun DragHandle(title: String, actions: List<CustomAccessibilityAction>, handle: Modifier) {
+    Box(
+        handle.size(48.dp).semantics {
+            contentDescription = "Drag to move $title"
+            customActions = actions
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * A room: its name and number of devices, and when open its devices, which
+ * can be dragged into order inside the room. The whole card moves when the
+ * room is dragged by [handle] (none for "Other", which stays last).
+ */
+@Composable
+private fun RoomCard(
+    room: SortRoom,
+    index: Int,
+    count: Int,
+    dragging: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onMoveRoom: ((Int) -> Unit)?,
+    handle: Modifier?,
+    actions: SortingActions,
+    haptics: HapticFeedback,
+    modifier: Modifier = Modifier,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+) {
+    val colors = MaterialTheme.colorScheme
+    val elevation by animateDpAsState(if (dragging) 8.dp else 0.dp, label = "drag elevation")
+    val turn by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
+    val moves = if (onMoveRoom != null) moveActions(canMoveUp, canMoveDown, onMoveRoom) else emptyList()
+    val devices = room.devices.size
+    Card(
+        shape = animatedGroupShape(index, count, dragging),
+        colors = CardDefaults.cardColors(
+            containerColor = if (dragging) colors.surfaceContainerHighest else colors.surfaceBright,
+            contentColor = colors.onSurface,
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = elevation),
+        modifier = modifier.padding(horizontal = 16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .clickable(onClickLabel = if (expanded) "Hide devices" else "Show devices", onClick = onToggle)
+                    .semantics {
+                        stateDescription = if (expanded) "Open" else "Closed"
+                        customActions = moves
+                    }
+                    .padding(start = 16.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.DragHandle, contentDescription = null, tint = colors.onSurfaceVariant)
+                ShapeIcon(
+                    if (room.other) Icons.Rounded.MoreHoriz else Icons.Rounded.MeetingRoom,
+                    MaterialShapes.Square.toShape(),
+                    colors.secondaryContainer, colors.onSecondaryContainer,
+                )
+                Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp)) {
+                    Text(room.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        (if (devices == 1) "1 device" else "$devices devices") + if (room.other) " with no room" else "",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.primary,
+                    )
+                }
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.rotate(turn).padding(end = if (handle == null) 16.dp else 0.dp),
+                )
+            }
+            if (handle != null) {
+                DragHandle(room.label, moves, handle.padding(end = 4.dp))
+            }
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            RoomDevices(room, actions, haptics)
+        }
+    }
+}
+
+/** A room's devices, dragged into order inside the room only. */
+@Composable
+private fun RoomDevices(room: SortRoom, actions: SortingActions, haptics: HapticFeedback) {
+    val list = room.devices
+    ReorderableColumn(
+        list = list,
+        onSettle = { from, to ->
+            val a = list.getOrNull(from)
+            val b = list.getOrNull(to)
+            if (a != null && b != null) actions.onMoveInRoom(a.ref, b.ref)
+        },
+        onMove = { haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) },
+        verticalArrangement = Arrangement.spacedBy(GroupGap),
+        modifier = Modifier.padding(bottom = 8.dp),
+    ) { index, item, dragging ->
+        key(item.ref) {
+            ReorderableItem {
+                SortRow(
+                    icon = { ItemIcon(item) },
+                    title = item.name,
+                    label = item.kind.label,
+                    index = index,
+                    count = list.size,
+                    dragging = dragging,
+                    onMove = { to -> list.getOrNull(to)?.let { actions.onMoveInRoom(item.ref, it.ref) } },
+                    onRemove = { actions.onRemove(item) },
+                    handle = Modifier.draggableHandle(
+                        onDragStarted = { haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) },
+                        onDragStopped = { haptics.performHapticFeedback(HapticFeedbackType.GestureEnd) },
+                    ),
+                    inRoom = true,
+                )
             }
         }
     }

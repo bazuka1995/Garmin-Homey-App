@@ -41,6 +41,7 @@ import dev.garminhomey.companion.ui.HomeyFrame
 import dev.garminhomey.companion.ui.HomeyTheme
 import dev.garminhomey.companion.ui.SettingsDraft
 import dev.garminhomey.companion.ui.SettingsScreen
+import dev.garminhomey.companion.ui.SortingActions
 import dev.garminhomey.companion.ui.SortingContent
 import dev.garminhomey.companion.ui.sortItems
 import dev.garminhomey.companion.ui.sortRooms
@@ -54,6 +55,11 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.performClick
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -510,31 +516,38 @@ class SortingScreenshotTest {
         HomeyDevice("5", "Curtains", "Bedroom", Kind.UPDOWN, "windowcoverings_state", "idle"),
         HomeyDevice("6", "Coffee machine", "Kitchen", Kind.TOGGLE, "onoff", true),
         HomeyDevice("10", "Bedroom climate", "Bedroom", Kind.SENSOR, "measure_temperature", 21.5, extra = mapOf("measure_temperature" to 21.5)),
+        HomeyDevice("12", "Garden lights", "", Kind.TOGGLE, "onoff", false, deviceClass = "light"),
     )
     private val groups = listOf(DeviceGroup("g:lamps", "Living room lamps", GroupType.ONOFF, listOf("1", "2")))
     private val flows = listOf(StarredFlow("f4", "Leave home", true), StarredFlow("f1", "Good morning", false))
-    private val order = listOf("f:f1", "1", "g:lamps", "3", "6", "5", "10", "f:f4")
-    private val rooms = devices.associate { it.id to it.zone }
+    private val order = listOf("f:f1", "1", "g:lamps", "3", "6", "5", "10", "12", "f:f4")
+    private val rooms = devices.associate { it.id to it.zone }.filterValues { it.isNotEmpty() }
+    private val items = sortItems(order, devices, groups, flows)
 
-    private fun capture(layout: String, file: String) {
+    private fun capture(layout: String, file: String, open: Set<String> = emptySet(), toEnd: Boolean = false) {
         compose.mainClock.autoAdvance = false
+        val listState = LazyListState()
         compose.setContent {
             HomeyTheme(useSystemColours = false) {
                 HomeyFrame(Tab.SORTING, {}, {}) {
                     SortingContent(
-                        items = sortItems(order, devices, groups, flows),
+                        items = items,
                         layout = layout,
-                        onLayout = {},
-                        rooms = sortRooms(listOf("Kitchen", "Living room", "Bedroom"), order, rooms),
-                        onMoveItem = { _, _ -> },
-                        onRemove = {},
-                        onMoveRoom = { _, _ -> },
+                        rooms = sortRooms(listOf("Kitchen", "Living room", "Bedroom"), items, rooms),
+                        actions = SortingActions(),
                         onControls = {},
+                        openRooms = open,
+                        listState = listState,
                     )
                 }
             }
         }
         compose.mainClock.advanceTimeBy(1_000)
+        if (toEnd) {
+            // As far down as it goes: the last row and the hint must clear the pill.
+            compose.runOnUiThread { listState.requestScrollToItem(listState.layoutInfo.totalItemsCount - 1, 10_000) }
+            compose.mainClock.advanceTimeBy(1_000)
+        }
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$file")
     }
 
@@ -542,8 +555,44 @@ class SortingScreenshotTest {
     fun sortingList() = capture(LAYOUT_LIST, "sorting-list.png")
 
     @Test
-    @Config(qualifiers = "w400dp-h1600dp-xxhdpi")
-    fun sortingFolders() = capture(LAYOUT_FOLDERS, "sorting-folders.png")
+    fun sortingFolders() = capture(LAYOUT_FOLDERS, "sorting-folders.png", open = setOf("room:Living room"))
+
+    /** A phone-sized screen scrolled to the end: nothing hides behind the floating pill. */
+    @Test
+    @Config(qualifiers = "w400dp-h860dp-xxhdpi")
+    fun sortingListEnd() = capture(LAYOUT_LIST, "sorting-list-end.png", toEnd = true)
+
+    @Test
+    @Config(qualifiers = "w400dp-h860dp-xxhdpi")
+    fun sortingFoldersEnd() = capture(LAYOUT_FOLDERS, "sorting-folders-end.png", open = setOf("other"), toEnd = true)
+
+    /** One list shows every item and no rooms; room layouts show only Flows and groups at the top, then the rooms. */
+    @Test
+    fun sectionsFollowTheLayout() {
+        var layout by mutableStateOf(LAYOUT_LIST)
+        compose.setContent {
+            HomeyTheme(useSystemColours = false) {
+                SortingContent(
+                    items = items,
+                    layout = layout,
+                    rooms = sortRooms(listOf("Kitchen", "Living room", "Bedroom"), items, rooms),
+                    actions = SortingActions(),
+                    onControls = {},
+                )
+            }
+        }
+        compose.onNodeWithText("Window blind").assertExists()
+        compose.onNodeWithText("Rooms").assertDoesNotExist()
+        layout = LAYOUT_HEADINGS
+        compose.onNodeWithText("Rooms").assertExists()
+        compose.onNodeWithText("Top of the list").assertExists()
+        compose.onNodeWithText("Good morning").assertExists()
+        // Devices sit in their rooms, which start closed.
+        compose.onNodeWithText("Window blind").assertDoesNotExist()
+        compose.onNodeWithText("Living room").performClick()
+        compose.onNodeWithText("Window blind").assertExists()
+        compose.onNodeWithText("Other").assertExists()
+    }
 
     /** TalkBack's "Move up" / "Move down" sit on nodes it focuses: the row's text and its handle. */
     @Test
@@ -552,13 +601,10 @@ class SortingScreenshotTest {
         compose.setContent {
             HomeyTheme(useSystemColours = false) {
                 SortingContent(
-                    items = sortItems(order, devices, groups, flows),
+                    items = items,
                     layout = LAYOUT_LIST,
-                    onLayout = {},
                     rooms = emptyList(),
-                    onMoveItem = { a, b -> moves += a to b },
-                    onRemove = {},
-                    onMoveRoom = { _, _ -> },
+                    actions = SortingActions(onMoveItem = { a, b -> moves += a to b }),
                     onControls = {},
                 )
             }
@@ -579,13 +625,70 @@ class SortingScreenshotTest {
         assertEquals(listOf("Move down"), actions(compose.onNodeWithText("Good morning")).map { it.label })
     }
 
+    /** In a room, Move up / Move down stay inside the room; rooms move among rooms, "Other" not at all. */
+    @Test
+    fun roomMovesForTalkBack() {
+        val inRoom = mutableListOf<Pair<String, String>>()
+        val roomMoves = mutableListOf<Pair<String, String>>()
+        compose.setContent {
+            HomeyTheme(useSystemColours = false) {
+                SortingContent(
+                    items = items,
+                    layout = LAYOUT_FOLDERS,
+                    rooms = sortRooms(listOf("Kitchen", "Living room", "Bedroom"), items, rooms),
+                    actions = SortingActions(onMoveInRoom = { a, b -> inRoom += a to b }, onMoveRoom = { a, b -> roomMoves += a to b }),
+                    onControls = {},
+                    openRooms = setOf("room:Living room"),
+                )
+            }
+        }
+        fun actions(node: SemanticsNodeInteraction) =
+            node.fetchSemanticsNode().config.getOrElse(SemanticsActions.CustomActions) { emptyList() }
+        // Ceiling light is first in Living room, whatever comes before it in the whole list.
+        val light = actions(compose.onNodeWithContentDescription("Drag to move Ceiling light"))
+        assertEquals(listOf("Move down"), light.map { it.label })
+        val room = actions(compose.onNodeWithContentDescription("Drag to move Living room"))
+        assertEquals(listOf("Move up", "Move down"), room.map { it.label })
+        compose.runOnIdle {
+            assertTrue(light.first().action())
+            assertTrue(room.first { it.label == "Move up" }.action())
+        }
+        assertEquals(listOf("1" to "3"), inRoom)
+        assertEquals(listOf("Living room" to "Kitchen"), roomMoves)
+        compose.onNodeWithContentDescription("Drag to move Other").assertDoesNotExist()
+    }
+
+    /** "Sort A–Z" sorts at once and offers Undo in a snackbar. */
+    @Test
+    fun sortAZWithUndo() {
+        var sorted = 0
+        var undone = 0
+        compose.setContent {
+            HomeyTheme(useSystemColours = false) {
+                SortingContent(
+                    items = items,
+                    layout = LAYOUT_LIST,
+                    rooms = emptyList(),
+                    actions = SortingActions(onSortAZ = { sorted++ }, onUndoSort = { undone++ }),
+                    onControls = {},
+                )
+            }
+        }
+        compose.onNodeWithContentDescription("Sort A to Z").performClick()
+        compose.onNodeWithText("Sorted A–Z").assertExists()
+        assertEquals(1, sorted)
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitForIdle()
+        assertEquals(1, undone)
+    }
+
     @Test
     fun sortingEmpty() {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             HomeyTheme(useSystemColours = false) {
                 HomeyFrame(Tab.SORTING, {}, {}) {
-                    SortingContent(emptyList(), LAYOUT_LIST, {}, emptyList(), { _, _ -> }, {}, { _, _ -> }, onControls = {})
+                    SortingContent(emptyList(), LAYOUT_LIST, emptyList(), SortingActions(), onControls = {})
                 }
             }
         }
