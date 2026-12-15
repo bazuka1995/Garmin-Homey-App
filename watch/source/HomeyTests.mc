@@ -884,6 +884,181 @@ function testBatteryCount(logger as Test.Logger) as Boolean {
     return TestKit.allTrue(checks, logger);
 }
 
+// A read's reply is ignored when the user changed the device after the
+// read was sent, while a change is on its way, or while a toggle is pending.
+(:test)
+function testSyncStaleRule(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    checks.add(!Sync.isStale(1000, null, null, false));     // never touched
+    checks.add(!Sync.isStale(1000, 900, null, false));      // change before the read
+    checks.add(Sync.isStale(1000, 1000, null, false));      // same moment: keep the change
+    checks.add(Sync.isStale(1000, 1500, null, false));      // change after the read was sent
+    checks.add(Sync.isStale(1000, 900, 1, false));          // a change still on its way
+    checks.add(!Sync.isStale(1000, 900, 0, false));
+    checks.add(Sync.isStale(1000, null, null, true));       // toggle shown, not yet answered
+    return TestKit.allTrue(checks, logger);
+}
+
+// The list load reads the rows on screen first, then the rest in the
+// phone's order; ids not to load and duplicates are dropped.
+(:test)
+function testSyncLoadOrder(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    var all = ["a", "b", "c", "d"];
+    var order = Sync.loadOrder(["c", "x", "a", "c", null], all);
+    logger.debug("order: " + order);
+    checks.add(order.toString().equals(["c", "a", "b", "d"].toString()));
+    checks.add(Sync.loadOrder([], all).toString().equals(all.toString()));
+    checks.add(Sync.loadOrder(["a"], []).size() == 0);
+    // Ids are compared by text, not by object (they come from different places).
+    var built = "x" + "y";
+    checks.add(Sync.loadOrder([built, "z"], ["z", "xy"]).toString().equals(["xy", "z"].toString()));
+    // Without a saved list: the phone's order (flows and groups skipped).
+    var first = ListPlan.orderOr(["f:1", "g:x", "d", "b"], [] as Array<Array>, null);
+    checks.add(Sync.loadOrder(first, all).toString().equals(["d", "b", "a", "c"].toString()));
+    return TestKit.allTrue(checks, logger);
+}
+
+// Due refreshes come out of the table when their time comes; the timer
+// waits for the first one (or the retry after "queue full").
+(:test)
+function testSyncDueTimes(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    var due = {"a" => 1000, "b" => 3000};
+    checks.add(Sync.nextDelay(due, null, 0) == 1000);
+    checks.add(Sync.nextDelay(due, 500, 0) == 500);
+    checks.add(Sync.nextDelay(due, null, 990) == 50);   // never shorter than 50 ms
+    checks.add(Sync.nextDelay({}, null, 0) == null);
+    checks.add(Sync.takeDue(due, 500).size() == 0 && due.size() == 2);
+    var taken = Sync.takeDue(due, 1000);
+    checks.add(taken.size() == 1 && "a".equals(taken[0]) && due.size() == 1 && due.hasKey("b"));
+    return TestKit.allTrue(checks, logger);
+}
+
+// After a change the device is read again later; a new change before that
+// pushes it back, a refused change reads nothing.
+(:test)
+function testRefreshScheduling(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    var engine = new SyncEngine();
+    engine.begin("t");
+    checks.add(!engine.isDue("t"));
+    engine.end("t", true);
+    checks.add(engine.isDue("t"));
+    engine.begin("t");                  // changed again before the refresh
+    checks.add(!engine.isDue("t") && engine.writes() == 1);
+    engine.end("t", false);             // refused, but a refresh was waiting: kept
+    checks.add(engine.isDue("t") && engine.writes() == 0);
+    engine.stop();
+    engine.begin("t");
+    engine.end("t", false);             // refused, nothing waiting: nothing to read
+    checks.add(!engine.isDue("t"));
+    engine.begin("a");
+    engine.begin("a");
+    engine.end("a", true);
+    engine.end("a", true);
+    checks.add(engine.isDue("a"));
+    engine.stop();
+    checks.add(!engine.isDue("a"));
+    Net.idle = null;
+    Net.full = null;
+    return TestKit.allTrue(checks, logger);
+}
+
+// Reads keep a slot free for the user's changes; a change's refresh also
+// follows a failed change when one was waiting; the timer takes the
+// earlier of two waits.
+(:test)
+function testSyncSlotsAndWaits(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    checks.add(Sync.canRead(0, 1, 0, false));
+    checks.add(Sync.canRead(1, 2, 0, false));
+    checks.add(!Sync.canRead(2, 2, 0, false));      // limit reached
+    checks.add(!Sync.canRead(0, 2, 1, false));      // a change on its way
+    checks.add(!Sync.canRead(0, 2, 0, true));       // waiting after "queue full"
+    checks.add(Sync.refreshAfter(true, false) && Sync.refreshAfter(false, true) && !Sync.refreshAfter(false, false));
+    checks.add(Sync.earlier(null, null) == null && Sync.earlier(5, null) == 5 && Sync.earlier(null, 7) == 7);
+    checks.add(Sync.earlier(5, 7) == 5 && Sync.earlier(9, 7) == 7);
+    // "Queue full" on a change: sent again by Sync, not reported at once.
+    checks.add(Sync.WRITE_RETRY_DELAY >= 500 && Sync.WRITE_RETRY_DELAY <= 1000);
+    return TestKit.allTrue(checks, logger);
+}
+
+// A rebuild keeps the row last tapped: device rows by device id (their
+// index changes), Flows by id, others by their own id.
+(:test)
+function testRowKeys(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    var list = [["a", "A", Devices.TOGGLE, "onoff", true], ["b", "B", Devices.TOGGLE, "onoff", false]] as Array<Array>;
+    checks.add("b".equals(DeviceMenu.rowKey(1, list)));
+    checks.add(DeviceMenu.rowKey(5, list) == null);
+    checks.add("f:x".equals(DeviceMenu.rowKey(["x", "Flow", false], list)));
+    checks.add("g:1".equals(DeviceMenu.rowKey("g:1", list)));
+    checks.add(DeviceMenu.rowKey(:refresh, list) == :refresh);
+    // Nothing shown yet: nothing to save.
+    checks.add(DeviceMenu.shown != null || DeviceMenu.newest() == null);
+    return TestKit.allTrue(checks, logger);
+}
+
+// The load's list: devices on screen keep their entry (same array), new
+// ones get theirs, gone ones are left out; and when the rows still fit.
+(:test)
+function testSyncCompose(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    var lamp = ["l", "Lamp", Devices.TOGGLE, "onoff", true];
+    var gone = ["g", "Gone", Devices.TOGGLE, "onoff", false];
+    var shown = [lamp, gone] as Array<Array>;
+    var fresh = {
+        "l" => ["l", "Lamp", Devices.TOGGLE, "onoff", false],
+        "n" => ["n", "New", Devices.TOGGLE, "onoff", true]
+    };
+    var list = Sync.compose(["n", "l", "g"], fresh, shown);
+    checks.add(list.size() == 2 && "n".equals(list[0][Devices.ID]) && list[1] == lamp);
+    checks.add(!Sync.sameIds(list, shown));
+    checks.add(Sync.sameIds(Sync.compose(["l", "g"], {"l" => lamp, "g" => gone}, shown), shown));
+    checks.add(!Sync.sameIds([gone, lamp] as Array<Array>, shown));
+    // Result codes: a stop error wins; all missing is a failure; else 200.
+    checks.add(Sync.loadCode(-104, 3, 0, 5, 404) == -104);
+    checks.add(Sync.loadCode(null, 0, 4, 4, 404) == 404);
+    checks.add(Sync.loadCode(null, 0, 3, 4, 404) == 200);
+    checks.add(Sync.loadCode(null, 2, 2, 4, 404) == 200);
+    checks.add(Sync.loadCode(null, 0, 0, 0, 404) == 200);
+    return TestKit.allTrue(checks, logger);
+}
+
+// A fresh read is copied into the entry on screen, keeping the array.
+(:test)
+function testCopyInto(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    var aircon = TestKit.sampleAircon();
+    var entry = aircon;
+    var fresh = aircon.slice(0, null);
+    fresh[Devices.VALUE] = 25;
+    fresh.add(true);    // battery now low
+    Devices.copyInto(entry, fresh);
+    checks.add(entry == aircon && entry[Devices.VALUE] == 25 && entry.size() == 7 && entry[Devices.BATT_LOW] == true);
+    Devices.copyInto(entry, ["t", "Aircon", Devices.TOGGLE, "onoff", true]);
+    checks.add(entry.size() == 7 && entry[Devices.KIND] == Devices.TOGGLE && entry[5] == null && entry[6] == null);
+    checks.add("On".equals(DeviceMenu.subLabel(entry)) && Devices.lowBatteryCount([entry] as Array<Array>) == 0);
+    return TestKit.allTrue(checks, logger);
+}
+
+// "Queue full" is the watch's own queue: the address stays. Presence read
+// within 5 minutes counts as fresh.
+(:test)
+function testQueueFullAndFreshPresence(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    checks.add(!Net.shouldTryOtherAddress(Communications.BLE_QUEUE_FULL));
+    checks.add(!Net.shouldTryOtherAddress(Communications.BLE_CONNECTION_UNAVAILABLE));
+    checks.add(Net.shouldTryOtherAddress(Communications.NETWORK_REQUEST_TIMED_OUT));
+    checks.add(!Net.shouldTryOtherAddress(200));
+    checks.add(Presence.ageFresh(1000, 1100));
+    checks.add(!Presence.ageFresh(1000, 1300));
+    checks.add(!Presence.ageFresh(1000, 900));
+    checks.add(!Presence.ageFresh(null, 1000));
+    return TestKit.allTrue(checks, logger);
+}
+
 // Helpers for the tests, kept out of release builds by (:test).
 (:test)
 module TestKit {
