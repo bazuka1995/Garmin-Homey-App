@@ -2,13 +2,15 @@ import Toybox.Application;
 import Toybox.Communications;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Time;
 import Toybox.WatchUi;
 
 // The home/away row at the top of the device list. The phone sends
 // "presence" => {"on", "user"}; the row shows while it's on and a user is
 // chosen. The user's state is read with GET /api/manager/presence/<id>/present
 // (or, failing that, GET /api/manager/users/user/<id> "present") when the
-// list loads and kept in Storage "presHome".
+// list loads and kept in Storage "presHome" (with the time in "presHomeAt":
+// not read again within 5 minutes).
 // A tap sets it with PUT /api/manager/presence/<id>/present.
 module Presence {
 
@@ -48,12 +50,31 @@ module Presence {
         return p != null ? p : home();
     }
 
+    // Seconds a read state counts as fresh: opening the app again within
+    // this time doesn't read it again.
+    const FRESH = 300;
+
+    function isFresh() as Boolean {
+        return home() != null && ageFresh(Application.Storage.getValue("presHomeAt"), Time.now().value());
+    }
+
+    // at: when it was stored (seconds), or anything else for never.
+    function ageFresh(at, now as Number) as Boolean {
+        if (!(at instanceof Number)) {
+            return false;
+        }
+        var age = now - at;
+        return age >= 0 && age < FRESH;
+    }
+
     function storeHome(h as Boolean?) as Void {
         try {
             if (h != null) {
                 Application.Storage.setValue("presHome", h);
+                Application.Storage.setValue("presHomeAt", Time.now().value());
             } else {
                 Application.Storage.deleteValue("presHome");
+                Application.Storage.deleteValue("presHomeAt");
             }
         } catch (e) {
             // Storage full: read again next time.
@@ -114,7 +135,7 @@ class PresenceRead {
 
     function start() as Void {
         var user = Presence.userId();
-        if (user == null) {
+        if (user == null || Presence.isFresh()) {
             _done.invoke();
             return;
         }

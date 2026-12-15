@@ -36,9 +36,95 @@ module DeviceMenu {
     // Every menu open, the list first: [menu, group or null]. Room and
     // group screens are added when opened and taken off on BACK.
     var screens as Array<Array> = [] as Array<Array>;
+    // Device ids in the order their rows show (group members and folder
+    // contents where the group or folder is), so the load reads them first.
+    var shownOrder as Array = [];
+    // The list's title text: "Homey", "Updating" while it loads, "Saved"
+    // when Homey couldn't be reached.
+    var titleText as String = "Homey";
+    // A newer list whose rows couldn't be built because another screen was
+    // over the list; built when the list is back on screen.
+    var pendingList as Array<Array>? = null;
+    // True while the list is on screen (DeviceList.onShow / onHide).
+    var visible as Boolean = false;
+    // The last row tapped on the list: a device's id for device rows, else
+    // the row's id ("f:" + id for Flows), so a rebuild can keep it in view.
+    var focusKey = null;
 
+    // Rebuilds the list from list (the rows on screen go back to the row
+    // last tapped).
     function show(list as Array<Array>, title as String) as Void {
-        var menu = new WatchUi.Menu2({:title => new LinkTitle(title)});
+        var view = build(list, title);
+        WatchUi.switchToView(view[0], view[1], WatchUi.SLIDE_IMMEDIATE);
+    }
+
+    // The list to save: one waiting to be shown, else the one on screen
+    // (null before any list is shown).
+    function newest() as Array<Array>? {
+        var p = pendingList;
+        if (p != null) {
+            return p;
+        }
+        return shown != null ? shownList : null;
+    }
+
+    // Rebuild with list now if the list is on top, else once it is back.
+    function rebuildWith(list as Array<Array>) as Void {
+        if (isOnTop()) {
+            show(list, titleText);
+        } else {
+            pendingList = list;
+        }
+    }
+
+    // The list came back on screen, or a screen over it closed.
+    function backOnTop() as Void {
+        if (pendingList != null) {
+            Sync.get().rebuildSoon();
+        }
+    }
+
+    function rebuildIfPending() as Void {
+        var list = pendingList;
+        if (list != null && isOnTop()) {
+            show(list, titleText);
+        }
+    }
+
+    // The key of a row: see focusKey.
+    function rowKey(id, list as Array<Array>) {
+        if (id instanceof Number) {
+            return id >= 0 && id < list.size() ? list[id][Devices.ID] : null;
+        } else if (id instanceof Array) {
+            return "f:" + id[Flows.F_ID];
+        }
+        return id;
+    }
+
+    // The index of the row with this key in menu, or -1.
+    function rowIndex(menu as WatchUi.Menu2, key, list as Array<Array>) as Number {
+        if (key == null) {
+            return -1;
+        }
+        for (var i = 0; i < 200; i++) {
+            var item = menu.getItem(i);
+            if (item == null) {
+                break;
+            }
+            var k = rowKey(item.getId(), list);
+            if (k != null && (k instanceof String ? k.equals(key) : k == key)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // The list and its delegate, for show or as the app's first screen.
+    function build(list as Array<Array>, title as String) as [WatchUi.Menu2, DeviceMenuDelegate] {
+        titleText = title;
+        pendingList = null;
+        visible = false;
+        var menu = new DeviceList({:title => new LinkTitle(title)});
         applyTheme(menu);
         // Home/away first, if the phone turned it on (see Presence).
         if (Presence.userId() != null) {
@@ -68,14 +154,17 @@ module DeviceMenu {
             ListPlan.orderOr(Application.Storage.getValue("order"), flows, Devices.favourites()),
             ListPlan.rooms(), flows, shownGroups, list, Groups.extraIds());
         var things = 0;
+        var order = [];
         for (var i = 0; i < rows.size(); i++) {
             var kind = rows[i][0];
             var value = rows[i][1];
             if (kind == ListPlan.DEVICE) {
                 menu.addItem(deviceItem(value as Number));
+                order.add(list[value as Number][Devices.ID]);
                 things++;
             } else if (kind == ListPlan.GROUP) {
                 var group = value as Array;
+                order.addAll(group[Groups.G_MEMBERS] as Array);
                 menu.addItem(new WatchUi.IconMenuItem(group[Groups.G_NAME] as String, Groups.label(group, list),
                     group[Groups.G_ID], new GroupIcon(group, list), null));
                 things++;
@@ -89,6 +178,10 @@ module DeviceMenu {
             } else {
                 var room = value as Array;
                 rooms.add(room);
+                var idxs = room[1] as Array;
+                for (var k = 0; k < idxs.size(); k++) {
+                    order.add(list[idxs[k] as Number][Devices.ID]);
+                }
                 menu.addItem(new WatchUi.IconMenuItem(room[0] as String, ListPlan.roomLabel(list, room[1] as Array),
                     "r:" + (rooms.size() - 1), new FolderIcon(list, room[1] as Array), null));
                 things++;
@@ -98,7 +191,60 @@ module DeviceMenu {
             menu.addItem(new WatchUi.MenuItem("No devices", "Nothing to switch", :none, null));
         }
         menu.addItem(new WatchUi.MenuItem("Refresh", null, :refresh, null));
-        WatchUi.switchToView(menu, new DeviceMenuDelegate(list, null, null), WatchUi.SLIDE_IMMEDIATE);
+        shownOrder = order;
+        // A rebuild keeps the row last tapped in view.
+        var focus = rowIndex(menu, focusKey, list);
+        if (focus >= 0) {
+            menu.setFocus(focus);
+        }
+        return [menu, new DeviceMenuDelegate(list, null, null)];
+    }
+
+    // The list's title: "Updating" while devices load, then "Homey" (or
+    // "Saved" when Homey couldn't be reached).
+    function setTitle(text as String) as Void {
+        titleText = text;
+        var menu = shown;
+        if (menu != null) {
+            menu.setTitle(new LinkTitle(text));
+            WatchUi.requestUpdate();
+        }
+    }
+
+    // The list itself is on screen (no room, group or other screen over it):
+    // by the list's own onShow / onHide, or else by the view on top being
+    // the list (in case a watch doesn't call them on menus).
+    function isOnTop() as Boolean {
+        var menu = shown;
+        if (menu == null || screens.size() != 1) {
+            return false;
+        }
+        return visible || WatchUi.getCurrentView()[0] == menu;
+    }
+
+    // Brings the "Key missing permissions" row up to date after a check.
+    // A row that must appear needs the list rebuilt (rows only add at the
+    // end), done if the list is on screen, else when it is back on screen.
+    function refreshPerms() as Void {
+        var menu = shown;
+        if (menu == null) {
+            return;
+        }
+        var missing = Permissions.storedMissing();
+        var index = menu.findItemById(:perms);
+        if (missing.size() > 0) {
+            var item = index >= 0 ? menu.getItem(index) : null;
+            if (item != null) {
+                item.setSubLabel(Permissions.joinNames(missing));
+            } else {
+                var p = pendingList;
+                rebuildWith(p != null ? p : shownList);
+                return;
+            }
+        } else if (index >= 0) {
+            menu.deleteItem(index);
+        }
+        WatchUi.requestUpdate();
     }
 
     function deviceItem(index as Number) as WatchUi.MenuItem {
@@ -150,9 +296,10 @@ module DeviceMenu {
         for (var i = screens.size() - 1; i > 0; i--) {
             if (screens[i][0] == menu) {
                 screens = screens.slice(0, i);
-                return;
+                break;
             }
         }
+        backOnTop();
     }
 
     // The row's second line, e.g. "On", "40% open", "22° · Cool".
@@ -337,6 +484,30 @@ module DeviceMenu {
     }
 }
 
+// The device list's menu: knows when it is on screen, so a rebuild that had
+// to wait (see DeviceMenu.pendingList) happens when the list comes back.
+class DeviceList extends WatchUi.Menu2 {
+
+    function initialize(options) {
+        Menu2.initialize(options);
+    }
+
+    function onShow() as Void {
+        Menu2.onShow();
+        if (DeviceMenu.shown == self) {
+            DeviceMenu.visible = true;
+            DeviceMenu.backOnTop();
+        }
+    }
+
+    function onHide() as Void {
+        Menu2.onHide();
+        if (DeviceMenu.shown == self) {
+            DeviceMenu.visible = false;
+        }
+    }
+}
+
 // Menu title: the text with the connection icon after it.
 class LinkTitle extends WatchUi.Drawable {
 
@@ -388,14 +559,17 @@ class DeviceMenuDelegate extends WatchUi.Menu2InputDelegate {
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var id = item.getId();
+        if (_menu == null) {
+            DeviceMenu.focusKey = DeviceMenu.rowKey(id, _list);
+        }
         if (id == :head || id == :none) {
             return;
         } else if (id == :all) {
             groupAll(item);
             return;
         } else if (id == :refresh) {
-            var view = new StatusView();
-            WatchUi.switchToView(view, new StatusDelegate(view), WatchUi.SLIDE_IMMEDIATE);
+            // Reads the devices again; the rows follow as they come in.
+            Launch.refresh(false);
             return;
         } else if (id == :presence) {
             var user = Presence.userId();

@@ -15,13 +15,22 @@ class HomeyApp extends Application.AppBase {
         AppBase.initialize();
     }
 
-    // Full app: listens for settings from the phone app, then shows a loading
-    // screen that fetches devices and swaps itself for the device list.
+    // Full app: listens for settings from the phone app. With a saved list
+    // it opens on that list at once and reads the devices again behind it
+    // (see Launch); without one, a loading screen fetches the devices and
+    // swaps itself for the list.
     function getInitialView() {
         _phoneLink = new PhoneLink();
         _phoneLink.start();
         Comp.publishStored();
         WarnList.schedule();
+        Sync.get();  // reads, refreshes and the retry of changes on "queue full"
+        var cached = Devices.load();
+        if (cached != null && HomeyConfig.isConfigured()) {
+            var list = DeviceMenu.build(cached, "Updating");
+            Launch.refresh(false);
+            return list;
+        }
         var view = new StatusView();
         return [view, new StatusDelegate(view)];
     }

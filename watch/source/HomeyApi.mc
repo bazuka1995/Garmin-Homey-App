@@ -36,6 +36,7 @@ module HomeyApi {
     function setCapability(deviceId as String, capabilityId as String, value, callback as Method) as Void {
         var path = "/api/manager/devices/device/" + deviceId + "/capability/" + capabilityId;
         var request = new HomeyRequest(path, Communications.HTTP_REQUEST_METHOD_PUT, {"value" => value}, callback);
+        request.retryFull = true;  // a change: sent again once on "queue full"
         request.start();
     }
 
@@ -43,6 +44,7 @@ module HomeyApi {
     function startFlow(flowId as String, advanced as Boolean, callback as Method) as Void {
         var path = "/api/manager/flow/" + (advanced ? "advancedflow/" : "flow/") + flowId + "/trigger";
         var request = new HomeyRequest(path, Communications.HTTP_REQUEST_METHOD_POST, {}, callback);
+        request.retryFull = true;  // a change: sent again once on "queue full"
         request.start();
     }
 
@@ -71,6 +73,7 @@ module HomeyApi {
     function setPresent(userId as String, home as Boolean, callback as Method) as Void {
         var path = "/api/manager/presence/" + userId + "/present";
         var request = new HomeyRequest(path, Communications.HTTP_REQUEST_METHOD_PUT, {"value" => home}, callback);
+        request.retryFull = true;  // a change: sent again once on "queue full"
         request.start();
     }
 

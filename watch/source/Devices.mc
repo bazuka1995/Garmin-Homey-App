@@ -397,6 +397,34 @@ module Devices {
         return out;
     }
 
+    // Makes target hold fresh's values, keeping the same array: rows,
+    // screens and changes on their way hold the entry itself. Positions
+    // fresh lacks become null (e.g. a battery no longer low).
+    function copyInto(target as Array, fresh as Array) as Void {
+        for (var i = 0; i < fresh.size(); i++) {
+            if (i < target.size()) {
+                target[i] = fresh[i];
+            } else {
+                target.add(fresh[i]);
+            }
+        }
+        for (var i = fresh.size(); i < target.size(); i++) {
+            target[i] = null;
+        }
+    }
+
+    // After a change or a fresh read: saves the newest list, the one waiting
+    // to be shown (DeviceMenu.pendingList) or else the one on screen. The
+    // list a change started from may be older; its entries are the same
+    // arrays as in the newer list, so nothing is lost, and an old list
+    // never overwrites a newer saved one.
+    function saveCurrent() as Void {
+        var list = DeviceMenu.newest();
+        if (list != null) {
+            save(list);
+        }
+    }
+
     function save(list as Array<Array>) as Void {
         list = storable(list);
         try {
@@ -565,75 +593,11 @@ module Devices {
     }
 }
 
-// Loads the starred devices one at a time, in the phone's order. Homey's full
-// device list can be too big for the watch, but one device always fits.
-// A device that no longer exists (404), or one too big for the watch, is
-// skipped; any other error stops the load. If nothing loaded and every device
-// was 404, the address is probably wrong, so that counts as a failure (the
-// offline cache stays). Calls done(code, list), with list null on failure,
-// and progress(index, total) before each device.
-class FavouritesLoader {
-
-    private var _ids as Array;
-    private var _done as Method;
-    private var _progress as Method;
-    private var _list as Array<Array> = [] as Array<Array>;
-    private var _next as Number = 0;
-    private var _missing as Number = 0;
-    private var _lastSkip as Number = 404;
-
-    function initialize(ids as Array, done as Method, progress as Method) {
-        _ids = ids;
-        _done = done;
-        _progress = progress;
-    }
-
-    function start() as Void {
-        fetchNext();
-    }
-
-    private function fetchNext() as Void {
-        while (_next < _ids.size() && !(_ids[_next] instanceof String)) {
-            _next++;
-        }
-        if (_next >= _ids.size()) {
-            // Every starred device was missing or too big: that is an
-            // error, not an empty list (which would wipe the saved list).
-            if (_list.size() == 0 && _missing > 0 && _missing == _ids.size()) {
-                _done.invoke(_lastSkip, null);
-            } else {
-                _done.invoke(200, _list);
-            }
-            return;
-        }
-        _progress.invoke(_next, _ids.size());
-        HomeyApi.getDevice(_ids[_next] as String, method(:onDevice));
-    }
-
-    function onDevice(code as Number, data) as Void {
-        if (HomeyApi.isSuccess(code)) {
-            var entry = Devices.fromDevice(data);
-            if (entry != null) {
-                _list.add(entry);
-            }
-        } else if (code == 404 || HomeyApi.isTooLarge(code)) {
-            _missing++;
-            _lastSkip = code;
-        } else {
-            _done.invoke(code, null);
-            return;
-        }
-        _next++;
-        fetchNext();
-    }
-}
-
 // Sends one change (toggle, blind position, up/stop/down) and updates the menu
 // row (text and icon) and the cache when Homey accepts it. An optional
 // listener hears the result.
 class CapabilityAction {
 
-    private var _list as Array<Array>;
     private var _entry as Array;
     private var _item as WatchUi.MenuItem?;  // null: no row of its own
     private var _value;
@@ -644,7 +608,6 @@ class CapabilityAction {
     var quiet as Boolean = false;
 
     function initialize(list as Array<Array>, entry as Array, item as WatchUi.MenuItem?, value, listener as Method?) {
-        _list = list;
         _entry = entry;
         _item = item;
         _value = value;
@@ -652,6 +615,7 @@ class CapabilityAction {
     }
 
     function start() as Void {
+        Sync.get().begin(_entry[Devices.ID] as String);
         HomeyApi.setCapability(_entry[Devices.ID] as String, _entry[Devices.CAP] as String, _value, method(:onResponse));
     }
 
@@ -678,9 +642,11 @@ class CapabilityAction {
         if (_shown) {
             Devices.clearPending(_entry[Devices.ID] as String);
         }
+        // Accepted: the device is read again in a moment (see Sync).
+        Sync.get().end(_entry[Devices.ID] as String, ok);
         if (ok) {
             _entry[Devices.VALUE] = _value;
-            Devices.save(_list);
+            Devices.saveCurrent();
         } else {
             if (_shown && _entry[Devices.VALUE] == _value) {
                 _entry[Devices.VALUE] = _before;

@@ -12,6 +12,17 @@ import Toybox.WatchUi;
 //   Fan          low, medium, high... (the device's own options)
 module ThermostatMenu {
 
+    // The open thermostat menu, so a fresh read (see Sync) can update it.
+    var open as ThermostatDelegate? = null;
+
+    // A read of device id came in: update its open menu.
+    function refreshOpen(id as String) as Void {
+        var d = open;
+        if (d != null && d.isFor(id)) {
+            d.refresh();
+        }
+    }
+
     function show(list as Array<Array>, entry as Array, deviceItem as WatchUi.MenuItem) as Void {
         var c = entry[Devices.CLIMATE] as Array;
         var menu = new WatchUi.Menu2({:title => entry[Devices.NAME] as String});
@@ -26,7 +37,9 @@ module ThermostatMenu {
         if (c[Devices.C_FAN] != null) {
             menu.addItem(new WatchUi.MenuItem("Fan", Devices.enumTitle(c[Devices.C_FAN]), :fan, null));
         }
-        WatchUi.pushView(menu, new ThermostatDelegate(list, entry, deviceItem, menu), WatchUi.SLIDE_LEFT);
+        var delegate = new ThermostatDelegate(list, entry, deviceItem, menu);
+        open = delegate;
+        WatchUi.pushView(menu, delegate, WatchUi.SLIDE_LEFT);
     }
 
     // "22° (now 24.5°)"
@@ -78,8 +91,30 @@ class ThermostatDelegate extends WatchUi.Menu2InputDelegate {
         }
     }
 
+    function isFor(id as String) as Boolean {
+        return id.equals(_entry[Devices.ID]);
+    }
+
+    function onBack() as Void {
+        if (ThermostatMenu.open == self) {
+            ThermostatMenu.open = null;
+        }
+        Menu2InputDelegate.onBack();
+        DeviceMenu.backOnTop();
+    }
+
     // After any change (or a failed one): refresh this menu and the device row.
     function onChanged(ok as Boolean, code as Number) as Void {
+        refresh();
+        DeviceMenu.refreshRow(_deviceItem, _entry);
+        Buzz.result(ok);
+        if (!ok) {
+            Ui.toast(HomeyApi.errorText(code));
+        }
+    }
+
+    // The menu's lines from the entry as it is now.
+    function refresh() as Void {
         var c = _entry[Devices.CLIMATE] as Array;
         var i = _menu.findItemById(:power);
         if (i >= 0) {
@@ -96,11 +131,6 @@ class ThermostatDelegate extends WatchUi.Menu2InputDelegate {
         i = _menu.findItemById(:fan);
         if (i >= 0) {
             _menu.getItem(i).setSubLabel(Devices.enumTitle(c[Devices.C_FAN]));
-        }
-        DeviceMenu.refreshRow(_deviceItem, _entry);
-        Buzz.result(ok);
-        if (!ok) {
-            Ui.toast(HomeyApi.errorText(code));
         }
         WatchUi.requestUpdate();
     }
@@ -132,14 +162,12 @@ class ChoiceDelegate extends WatchUi.Menu2InputDelegate {
 // the cache. The listener hears the result either way.
 class ClimateAction {
 
-    private var _list as Array<Array>;
     private var _entry as Array;
     private var _cap as String;
     private var _value;
     private var _listener as Method;
 
     function initialize(list as Array<Array>, entry as Array, cap as String, value, listener as Method) {
-        _list = list;
         _entry = entry;
         _cap = cap;
         _value = value;
@@ -147,11 +175,15 @@ class ClimateAction {
     }
 
     function start() as Void {
+        Sync.get().begin(_entry[Devices.ID] as String);
         HomeyApi.setCapability(_entry[Devices.ID] as String, _cap, _value, method(:onResponse));
     }
 
+    // Accepted: the thermostat is read again in a moment (see Sync), so the
+    // mode, fan and power it changed along with this show too.
     function onResponse(code, data) as Void {
         var ok = HomeyApi.isWriteOk(code);
+        Sync.get().end(_entry[Devices.ID] as String, ok);
         if (ok) {
             var c = _entry[Devices.CLIMATE] as Array;
             if ("target_temperature".equals(_cap)) {
@@ -167,7 +199,7 @@ class ClimateAction {
                     }
                 }
             }
-            Devices.save(_list);
+            Devices.saveCurrent();
         }
         _listener.invoke(ok, code);
     }

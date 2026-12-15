@@ -119,6 +119,7 @@ class PhoneLink {
         // The home/away row (see Presence) and the complication (see CompPlan).
         storeDict("presence", Presence.parse(data["presence"]));
         Application.Storage.deleteValue("presHome");
+        Application.Storage.deleteValue("presHomeAt");
         storeDict("comp", CompPlan.parse(data["comp"]));
         // The list's order and look (see ListPlan).
         var order = ListPlan.parseOrder(data["order"]);
@@ -148,6 +149,10 @@ class PhoneLink {
         var view = gStatusView;
         if (view != null) {
             view.load();
+        } else if (DeviceMenu.shown != null) {
+            // The list is open: read the devices again with the new
+            // settings, then rebuild its rows.
+            Launch.refresh(true);
         }
     }
 

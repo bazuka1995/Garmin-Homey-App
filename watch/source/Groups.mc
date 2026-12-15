@@ -77,7 +77,7 @@ module Groups {
         return null;
     }
 
-    // What to fetch one by one: starred devices, then the extra members.
+    // What to read one device each: starred devices, then the extra members.
     function loadIds(favs as Array, extra as Array) as Array<String> {
         var out = [] as Array<String>;
         var n = favs.size();

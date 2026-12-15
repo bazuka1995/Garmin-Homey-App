@@ -1,8 +1,11 @@
+import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// First screen: loads the devices, then swaps itself for the device list.
+// First screen when there is no saved list yet (or no settings): loads the
+// devices, then swaps itself for the device list. With a saved list the
+// app opens on the list instead (see HomeyApp and Launch).
 // Shows what went wrong if loading fails; START tries again.
 class StatusView extends WatchUi.View {
 
@@ -11,7 +14,6 @@ class StatusView extends WatchUi.View {
     private var _started as Boolean = false;
     private var _loading as Boolean = false;
     private var _reloadPending as Boolean = false;
-    private var _list as Array<Array>? = null;  // loaded, waiting for the key check
 
     function initialize() {
         View.initialize();
@@ -48,20 +50,27 @@ class StatusView extends WatchUi.View {
         _message = "Loading...";
         _detail = null;
         WatchUi.requestUpdate();
-        // Starred devices are fetched one by one; without stars, the full
-        // list in one request (fine for a small Homey).
+        // Starred devices are read one each (see Sync: two at a time once
+        // an address answered), the list's first rows first; without stars,
+        // the full list in one request (fine for a small Homey).
         var favs = Devices.favourites();
         if (favs != null) {
-            // The pending request holds the loader, so no field is needed.
             // Group ids are skipped; group members that aren't starred are added.
-            new FavouritesLoader(Groups.loadIds(favs, Groups.extraIds()), method(:onList), method(:onProgress)).start();
+            var first = ListPlan.orderOr(Application.Storage.getValue("order"), [] as Array<Array>, favs);
+            if (!Sync.get().startLoad(Groups.loadIds(favs, Groups.extraIds()), first, method(:onList), method(:onProgress))) {
+                // Another load is running: try again when it ends.
+                _loading = false;
+                _message = "Busy";
+                _detail = "Press START to try again";
+                WatchUi.requestUpdate();
+            }
         } else {
             HomeyApi.getDevices(method(:onDevices));
         }
     }
 
-    function onProgress(index as Number, total as Number) as Void {
-        _message = "Loading " + (index + 1) + "/" + total;
+    function onProgress(answered as Number, total as Number) as Void {
+        _message = "Loading " + answered + "/" + total;
         WatchUi.requestUpdate();
     }
 
@@ -83,10 +92,9 @@ class StatusView extends WatchUi.View {
         if (list != null) {
             CompPlan.newLoad();
             Devices.save(list);
-            // Check the key's permissions (at most hourly), then show the list.
-            _list = list;
-            _loading = true;
-            new PermissionsCheck(method(:onChecked)).start();
+            // The list at once; the key check and presence come after it.
+            DeviceMenu.show(list, "Homey");
+            new AfterLoad().start();
             return;
         }
         var cached = Devices.load();
@@ -102,47 +110,6 @@ class StatusView extends WatchUi.View {
             _detail = "Press START to try again";
         }
         WatchUi.requestUpdate();
-    }
-
-    // Key checked. For a warning that depends on presence, check who is home
-    // (unless the background did in the last 15 minutes), then show the list.
-    function onChecked() as Void {
-        var warn = Warn.settings();
-        if (warn != null && Warn.needsPresence(warn) && !Warn.presenceFresh()) {
-            new WarnCheck(false, method(:onPresence)).start();
-            return;
-        }
-        onPresence({});
-    }
-
-    // Then the home/away row's user, unless the warning just read the same one.
-    function onPresence(result as Dictionary) as Void {
-        var user = Presence.userId();
-        var warn = Warn.settings();
-        if (user != null) {
-            if (warn != null && "me".equals(Warn.when(warn)) && user.equals(warn["user"]) && result.hasKey("away")) {
-                var away = result["away"];
-                Presence.storeHome(away instanceof Boolean ? !away : null);
-            } else {
-                new PresenceRead(method(:onReady)).start();
-                return;
-            }
-        }
-        onReady();
-    }
-
-    function onReady() as Void {
-        _loading = false;
-        var list = _list;
-        _list = null;
-        if (_reloadPending) {
-            _reloadPending = false;
-            load();
-            return;
-        }
-        if (list != null) {
-            DeviceMenu.show(list, "Homey");
-        }
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {

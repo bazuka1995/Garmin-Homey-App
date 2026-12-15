@@ -334,11 +334,13 @@ class DimAction {
     }
 
     function start() as Void {
+        Sync.get().begin(_entry[Devices.ID] as String);
         HomeyApi.setCapability(_entry[Devices.ID] as String, "dim", _value, method(:onResponse));
     }
 
     function onResponse(code, data) as Void {
         var ok = HomeyApi.isWriteOk(code);
+        Sync.get().end(_entry[Devices.ID] as String, ok);
         if (ok) {
             _entry[Devices.DIM] = _value;
             if (_value > 0 && _entry[Devices.VALUE] != true && !Devices.isPending(_entry[Devices.ID])) {
@@ -346,7 +348,7 @@ class DimAction {
                 on.quiet = true;  // the brightness change buzzes
                 on.startShown();
             }
-            Devices.save(_list);
+            Devices.saveCurrent();
         }
         DeviceMenu.refreshRow(_item, _entry);
         _listener.invoke(ok, code);
