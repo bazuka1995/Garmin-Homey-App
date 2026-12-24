@@ -157,6 +157,12 @@ fun List<HomeyDevice>.withValues(values: Map<Pair<String, String>, Any?>): List<
     }
 }
 
+/**
+ * [fresh], this device read again on its own. Such a read doesn't know the
+ * room's name, so that is kept.
+ */
+fun HomeyDevice.readAgain(fresh: HomeyDevice): HomeyDevice = fresh.copy(zone = zone)
+
 /** The ID of every device in Homey's device list, whether or not [parseDevices] keeps it. */
 fun existingDeviceIds(devices: JSONObject): Set<String> =
     devices.keys().asSequence()

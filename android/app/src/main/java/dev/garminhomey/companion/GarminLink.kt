@@ -71,7 +71,7 @@ fun watchConfig(settings: Settings, accent: Int, awayWorks: Boolean = true): Has
     return hashMapOf(
         "type" to "config",
         "url" to settings.homeyAddress,
-        "cloud" to settings.homeyId,
+        "cloud" to cleanHomeyId(settings.homeyId),
         "key" to settings.apiKey,
         "favs" to ArrayList(favs),
         "groups" to groups,

@@ -153,6 +153,8 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
             zonesLoaded = false
             sending.clear()
             confirmed.clear()
+            readAgainJobs.values.forEach { it.cancel() }
+            readAgainJobs.clear()
         }
         // The widget shows "Open Homey to set up" until there's an address and key.
         syncWidget(reset = otherHomey)
@@ -675,9 +677,9 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         values.forEach { (cap, value) -> update(device.id, cap, value) }
         val lock = deviceLocks.getOrPut(device.id) { Mutex() }
         viewModelScope.launch {
+            // Capabilities of this change that haven't reached Homey yet.
+            val left = values.keys.toMutableList()
             lock.withLock {
-                // Capabilities of this change that haven't reached Homey yet.
-                val left = values.keys.toMutableList()
                 try {
                     for ((cap, value) in values) {
                         val entry = sending[device.id to cap]
@@ -704,6 +706,37 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     message = failText ?: e.message ?: "Couldn't change ${device.name}"
                 }
+            }
+            // A thermostat's mode and fan can follow its power, a few seconds later.
+            if (current?.climate != null && left.size < values.size) readAgain(device.id)
+        }
+    }
+
+    private val readAgainJobs = mutableMapOf<String, Job>()
+
+    /**
+     * Reads one device again shortly after a change, twice, since some take
+     * a while. An answer that may be older than a newer change is ignored, and
+     * a failed read says nothing: the change itself worked.
+     */
+    private fun readAgain(id: String) {
+        readAgainJobs[id]?.cancel()
+        readAgainJobs[id] = viewModelScope.launch {
+            for (wait in READ_AGAIN_MS) {
+                delay(wait)
+                val startedAt = SystemClock.elapsedRealtime()
+                val fresh = try {
+                    api.someDevices(listOf(id)).firstOrNull()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } ?: continue
+                val changed = sending.keys.any { it.first == id } ||
+                    confirmed.any { it.key.first == id && it.value.at >= startedAt }
+                if (changed) continue
+                devices = devices.map { if (it.id == id) it.readAgain(fresh) else it }
+                syncWidget(changed = groups.filter { id in it.memberIds }.map { it.id } + id)
             }
         }
     }
@@ -867,3 +900,6 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Coming back to the app reloads devices if the last load is older than this. */
 private const val STALE_MS = 60_000L
+
+/** Waits before each read of a thermostat after a change: about 2 and 6 seconds after it. */
+private val READ_AGAIN_MS = longArrayOf(2_000, 4_000)

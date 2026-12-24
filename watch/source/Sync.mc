@@ -22,6 +22,7 @@ import Toybox.WatchUi;
 module Sync {
 
     const REFRESH_DELAY = 1800;  // ms after a change before reading the device again
+    const SECOND_DELAY = 4000;   // ms after that read before a thermostat is read once more
     const RETRY_DELAY = 1000;    // ms to wait after "queue full" (-101)
     const PARALLEL = 2;          // reads at once during the list load
     const MAX_RETRIES = 2;       // "queue full" retries for one read
@@ -185,6 +186,7 @@ class SyncEngine {
     private var _busy as Dictionary = {};     // id -> changes on their way
     private var _touched as Dictionary = {};  // id -> last change start or answer
     private var _waited as Dictionary = {};   // id -> a refresh was due when a change began
+    private var _twice as Dictionary = {};    // id -> read once more after its refresh
     private var _writes as Number = 0;        // changes on their way, all devices
     private var _later as Array<HomeyRequest> = [] as Array<HomeyRequest>;
     private var _laterAt as Number? = null;   // when to send _later again
@@ -238,6 +240,12 @@ class SyncEngine {
         }
     }
 
+    // The device's next refresh is followed by one more read: a thermostat's
+    // mode and fan can follow its power later than the first read.
+    function readTwice(id as String) as Void {
+        _twice[id] = true;
+    }
+
     function writes() as Number {
         return _writes;
     }
@@ -267,6 +275,7 @@ class SyncEngine {
     // Forgets waiting refreshes and stops the timer (tests).
     function stop() as Void {
         _due = {};
+        _twice = {};
         _retryAt = null;
         _laterAt = null;
         _later = [] as Array<HomeyRequest>;
@@ -412,6 +421,10 @@ class SyncEngine {
         for (var i = 0; i < ids.size(); i++) {
             if (_queue.indexOf(ids[i]) < 0) {
                 _queue.add(ids[i] as String);
+            }
+            if (_twice.hasKey(ids[i])) {
+                _twice.remove(ids[i]);
+                _due[ids[i]] = now + Sync.SECOND_DELAY;
             }
         }
         pump();

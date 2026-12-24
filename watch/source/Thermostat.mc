@@ -185,6 +185,7 @@ class ClimateAction {
         var ok = HomeyApi.isWriteOk(code);
         Sync.get().end(_entry[Devices.ID] as String, ok);
         if (ok) {
+            Sync.get().readTwice(_entry[Devices.ID] as String);
             var c = _entry[Devices.CLIMATE] as Array;
             if ("target_temperature".equals(_cap)) {
                 _entry[Devices.VALUE] = _value;

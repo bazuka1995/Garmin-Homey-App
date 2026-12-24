@@ -33,7 +33,12 @@ Still to test on the real devices:
 - the complication updating from the background service;
 - the widget on the real phone.
 
-Known fault (reported 2026-12-24, cosmetic): after turning the thermostat on, its mode and fan stay old until a manual refresh. Not yet known whether that was on the watch or the phone. The watch reads once, 1.8 s after the change (`Sync.REFRESH_DELAY`), which is perhaps too soon.
+Written on 2026-12-24 on the branch `claude/confident-cannon-16e7yx`, **not installed on the phone or watch yet** (needs the laptop):
+
+- After turning the thermostat on, its mode and fan stayed old until a manual refresh. Both apps now read it twice more, about 2 and 6 s after a change (`readAgain` in `HomeyViewModel.kt`, `readTwice` in `Sync.mc`). The phone never read it again before. The phone tests pass; the watch change was written without the Connect IQ SDK, so build it and run its tests first.
+- `cleanHomeyId` accepts a Homey ID pasted with slashes or as the whole my.homey.app address, and sends the watch the clean ID.
+
+Open: with the local IP and the Homey ID both filled in, the user's phone app loaded no devices away from home. The error message isn't known yet. Athom doesn't document API keys over `connect.athom.com`; other projects report that it works.
 
 API key permissions, as in `Permissions.kt` (`neededPermissions`) and `Permissions.mc`:
 
@@ -76,7 +81,7 @@ java -Xms1g -Dfile.encoding=UTF-8 -jar <SDK>/bin/monkeybrains.jar -o bin/HomeyAp
 - In PowerShell, quote `"-Dfile.encoding=UTF-8"`. Products: `fenix8solar47mm` and `fenix8solar51mm` (`watch/manifest.xml`).
 - Add `--unit-test` for a test build and write it to `%TEMP%`, never `bin/`. Don't put a test build on the watch.
 - To run tests, start `<SDK>/bin/simulator.exe`, then run `java -classpath <SDK>/bin/monkeybrains.jar com.garmin.monkeybrains.monkeydodeux.MonkeyDoDeux -f <prg> -d fenix8solar51mm -s <SDK>/bin/shell.exe -t`.
-- Test counts (2026-12-15): watch 49 `(:test)` functions in `watch/source/HomeyTests.mc`; phone 94 `@Test` in `android/app/src/test` (22 of them Roborazzi screenshots in `ScreenshotTest.kt`).
+- Test counts (2026-12-15): watch 49 `(:test)` functions in `watch/source/HomeyTests.mc`; phone 96 `@Test` in `android/app/src/test` (22 of them Roborazzi screenshots in `ScreenshotTest.kt`).
 
 Phone (from `android/`):
 
@@ -127,7 +132,7 @@ Phone (from `android/`):
 - **Theme colours**: Material3 leaks its default purple from a hand-made colour scheme unless every role is set. Since 2026-12-15 `ui/Theme.kt` generates every role instead: Material You (`dynamicDark/LightColorScheme`) or, with "Phone colours" off in Settings, material-kolor's `rememberDynamicColorScheme` from the picked colour.
 - **Phone app design (2026-12-15)**: Material 3 Expressive in the style the user asked for, after sameerasw's Essentials app. Folded: a floating pill (`HorizontalFloatingToolbar`, `ui/BottomBar.kt`) with Controls, Flows, Sorting and Settings tabs, and a watch FAB beside it. Unfolded (≥ 600 dp): `TwoPaneFrame` puts Controls, Flows or Sorting left (with their own pill, `LeftPaneTabs`) and Settings right, split on the hinge (material3-adaptive `currentWindowAdaptiveInfoV2().windowPosture`). Up/down-only blinds have Open and Close but no Stop: the user's Aqara blinds have no stop.
 - **Watch: big Homeys**: the full device list is too big for the watch (-402/-403, "Too many devices"). With starred devices, the watch fetches each with `GET /api/manager/devices/device/<id>` (`SyncEngine`/`ListLoad` in `Sync.mc`), so starring devices in the phone app is required on a big Homey.
-- **Thermostats (2026-12-15)**: a device with `target_temperature` is a thermostat (checked before `onoff`). Mode is `thermostat_mode` or any enum with "mode" in its id; fan is any enum with "fan" in its id; power is `onoff`. Watch: `Thermostat.mc` (menu + temperature screen); phone: `ui/ThermostatCard.kt`. Changes work on the user's real device; see the known fault under Status.
+- **Thermostats (2026-12-15)**: a device with `target_temperature` is a thermostat (checked before `onoff`). Mode is `thermostat_mode` or any enum with "mode" in its id; fan is any enum with "fan" in its id; power is `onoff`. Watch: `Thermostat.mc` (menu + temperature screen); phone: `ui/ThermostatCard.kt`. Changes work on the user's real device; see Status for the mode and fan fix.
 - **Watch touch**: drag events fire for taps and sideways swipes too, so `DragGesture.mc` only counts a drag after 12 px, mostly vertical, and ignores a tap just after a drag. Number fonts have digits only: draw "°" in a text font.
 - **Glance (2026-12-15)**: the phone's Settings › Watch glance picks two lines, each "summary", "" (nothing), a starred device id or a starred group id, sent as `"glance"` in the config message. The watch app works the lines out on every save (`Devices.saveGlance` → Storage `glanceLines`), so the glance only reads strings. Phone `ui/GlanceSection.kt` `glanceStatus` must match watch `Devices.shortStatus`.
 - **Connection on the watch**: the glance and device list titles show a drawn icon (`Link.mc`, (:glance)): white phone, blue Wi-Fi, grey phone with red line for none. The menu title is a Drawable (`LinkTitle`). The watch turns Wi-Fi on only when needed, so "No phone" doesn't mean controls fail.

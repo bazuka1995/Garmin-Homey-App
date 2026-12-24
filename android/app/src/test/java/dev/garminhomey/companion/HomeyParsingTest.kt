@@ -27,6 +27,24 @@ class HomeyParsingTest {
     }
 
     @Test
+    fun cloudAddressFromWhatWasPasted() {
+        val id = "5f2a0c9e1b2d3c4e5f6a7b8c"
+        val address = "https://$id.connect.athom.com"
+        for (pasted in listOf(id, " $id ", "/$id/", "homeys/$id", "my.homey.app/homeys/$id/devices", "https://my.homey.app/homeys/$id", address)) {
+            assertEquals(pasted, address, cloudUrl(pasted))
+        }
+        assertEquals("https://example.homey.app", cloudUrl("https://example.homey.app/"))
+        assertNull(cloudUrl(" / "))
+    }
+
+    @Test
+    fun aDeviceReadAgainKeepsItsRoom() {
+        val old = HomeyDevice("t", "Heating", "Bedroom", Kind.SENSOR, "x", 1)
+        val fresh = old.copy(zone = "", value = 2)
+        assertEquals(old.copy(value = 2), old.readAgain(fresh))
+    }
+
+    @Test
     fun devicesAreGroupedByRoomAndSorted() {
         val zones = JSONObject(
             """{"z1": {"id": "z1", "name": "Living room"}, "z2": {"id": "z2", "name": "Bedroom"}}"""

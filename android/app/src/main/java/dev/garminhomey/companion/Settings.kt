@@ -271,9 +271,19 @@ fun localUrl(input: String): String? {
     }
 }
 
+private val homeyIdPattern = Regex("(?<![0-9a-zA-Z])[0-9a-fA-F]{24}(?![0-9a-zA-Z])")
+
+/**
+ * The Homey ID in what was typed or pasted, which may be the whole
+ * my.homey.app address or have slashes around it. Anything without an ID in it
+ * is kept, apart from spaces and slashes at the ends.
+ */
+fun cleanHomeyId(input: String): String =
+    homeyIdPattern.find(input)?.value?.lowercase() ?: input.trim().trim('/')
+
 /** "<homey id>" -> https://<homey id>.connect.athom.com */
 fun cloudUrl(input: String): String? {
-    val text = input.trim().trimEnd('/')
+    val text = cleanHomeyId(input)
     return when {
         text.isEmpty() -> null
         "://" in text -> text
