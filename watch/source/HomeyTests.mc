@@ -1229,7 +1229,19 @@ function testFirstReadTakesTheFasterAddress(logger as Test.Logger) as Boolean {
     read.onLeg(0, Communications.BLE_CONNECTION_UNAVAILABLE, null);
     read.onLeg(1, Communications.BLE_CONNECTION_UNAVAILABLE, null);
     checks.add(got.codes.size() == 1 && got.codes[0] == Communications.BLE_CONNECTION_UNAVAILABLE);
-    checks.add(!Net.confirmed && Net.hold == null && Net.open == 0);
+    checks.add(!Net.confirmed && Net.hold == null && Net.flush == null && Net.open == 0);
+
+    // A refused key is refused at both addresses: no waiting. A server error
+    // is an answer, but the next read asks both again. Old settings' answers
+    // don't count.
+    checks.add(Race.won(401) && Race.won(403) && !Race.won(404) && !Race.won(502));
+    Net.confirmed = false;
+    Net.answered(1, 502, Net.setup);
+    checks.add(!Net.confirmed && Net.preferredIndex() == 1);
+    Net.answered(0, 200, Net.setup - 1);
+    checks.add(!Net.confirmed && Net.preferredIndex() == 1);
+    Net.answered(0, 200, Net.setup);
+    checks.add(Net.confirmed && Net.preferredIndex() == 0);
 
     checks.add(Race.saysMore(401, -300) && !Race.saysMore(-300, 401) && !Race.saysMore(404, 401));
     checks.add(Race.saysMore(Communications.BLE_QUEUE_FULL, -300) && !Race.saysMore(-300, Communications.BLE_QUEUE_FULL));

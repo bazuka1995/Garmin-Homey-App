@@ -5,10 +5,10 @@ import Toybox.Lang;
 module Race {
 
     // This address reached Homey, so the other one needn't be waited for.
-    // Not an error such as 404 or 502: the cloud says that while Homey has
+    // A refused key (401, 403) is refused at both. Not an error such as 404 or 502: the cloud says that while Homey has
     // no internet, and the local address may still work.
     function won(code as Number) as Boolean {
-        return HomeyApi.isSuccess(code) || Net.isTooLarge(code);
+        return HomeyApi.isSuccess(code) || Net.isTooLarge(code) || code == 401 || code == 403;
     }
 
     // Whether code says more than best (null: nothing yet), when neither
@@ -41,6 +41,7 @@ class FirstRead {
     private var _code as Number? = null;
     private var _data = null;
     private var _index as Number = 0;
+    private var _setup as Number = 0;
     private var _held as Array<HomeyRequest> = [] as Array<HomeyRequest>;
 
     function initialize(path as String, callback as Method) {
@@ -64,15 +65,22 @@ class FirstRead {
     function begin(count as Number) as Void {
         _left = count;
         Net.open++;
+        _setup = Net.setup;
         Net.hold = method(:hold);
+        Net.flush = method(:flush);
     }
 
     function hold(request as HomeyRequest) as Void {
         _held.add(request);
     }
 
-    function held() as Number {
-        return _held.size();
+    // Sends the held changes to the address remembered as working.
+    function flush() as Void {
+        var held = _held;
+        _held = [] as Array<HomeyRequest>;
+        for (var i = 0; i < held.size(); i++) {
+            held[i].release();
+        }
     }
 
     function onLeg(index as Number, code as Number, data) as Void {
@@ -99,16 +107,12 @@ class FirstRead {
         var code = _code as Number;
         _finished = true;
         Net.hold = null;
+        Net.flush = null;
         Net.loose += _left;
         if (code > 0 || Race.won(code)) {
-            Net.setPreferredIndex(_index);
-            Net.confirmed = true;
+            Net.answered(_index, code, _setup);
         }
-        var held = _held;
-        _held = [] as Array<HomeyRequest>;
-        for (var i = 0; i < held.size(); i++) {
-            held[i].release();
-        }
+        flush();
         if (Net.open > 0) {
             Net.open--;
         }

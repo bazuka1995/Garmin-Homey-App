@@ -62,6 +62,7 @@ class PhoneLink {
         store("cfgKey", data["key"]);
         // The addresses may be new: find out again which one answers.
         Net.confirmed = false;
+        Net.setup++;
         var favs = data["favs"];
         if (favs instanceof Array && favs.size() > 0) {
             Application.Storage.setValue("favs", favs);

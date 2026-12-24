@@ -421,11 +421,15 @@ class SyncEngine {
         }
         var laterAt = _laterAt;
         if (laterAt != null && now - laterAt >= 0) {
+            // Only while there is room: each is sent again just once.
             _laterAt = null;
-            var requests = _later;
-            _later = [] as Array<HomeyRequest>;
-            for (var i = 0; i < requests.size(); i++) {
-                requests[i].again();
+            while (_later.size() > 0 && Net.open < Sync.PARALLEL) {
+                var request = _later[0];
+                _later = _later.slice(1, null);
+                request.again();
+            }
+            if (_later.size() > 0) {
+                _laterAt = now + Sync.WRITE_RETRY_DELAY;
             }
         }
         var ids = Sync.takeDue(_due, now);

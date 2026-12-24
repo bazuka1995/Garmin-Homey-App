@@ -35,6 +35,13 @@ class HomeyApp extends Application.AppBase {
         return [view, new StatusDelegate(view)];
     }
 
+    // Closing: changes still waiting for the first read go out now.
+    function onStop(state as Dictionary?) as Void {
+        if (_phoneLink != null) {
+            sendHeldChanges();
+        }
+    }
+
     function getGlanceView() {
         Comp.publishStored();
         return [new HomeyGlanceView()];
@@ -72,6 +79,16 @@ class HomeyApp extends Application.AppBase {
     // the settings again, so redrawing is enough.
     function onSettingsChanged() {
         WatchUi.requestUpdate();
+    }
+}
+
+// Sends the changes the first read is holding (see FirstRead). Only called
+// in the app.
+(:typecheck([disableBackgroundCheck, disableGlanceCheck]))
+function sendHeldChanges() as Void {
+    var flush = Net.flush;
+    if (flush != null) {
+        flush.invoke();
     }
 }
 

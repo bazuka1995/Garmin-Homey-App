@@ -27,6 +27,11 @@ module Net {
     // FirstRead): takes the user's changes, which go out as soon as it is
     // known which address answers.
     var hold as Method? = null;
+    // Set along with it: sends those changes now, because the app is closing.
+    var flush as Method? = null;
+    // Goes up when new settings arrive: an answer to a request made with the
+    // old ones says nothing about the new addresses.
+    var setup as Number = 0;
     // Requests to the slower address still open after the other one answered.
     var loose as Number = 0;
 
@@ -56,6 +61,17 @@ module Net {
         return 0;
     }
 
+    // An address answered a request made with settings number madeWith: use
+    // it first from now on. After a server error (the cloud's answer while
+    // Homey is offline) the next read asks both addresses again.
+    function answered(index as Number, code as Number, madeWith as Number) as Void {
+        if (madeWith != setup) {
+            return;
+        }
+        setPreferredIndex(index);
+        confirmed = code < 500;
+    }
+
     function setPreferredIndex(index as Number) as Void {
         if (index != preferredIndex()) {
             try {
@@ -80,6 +96,7 @@ class HomeyRequest {
     private var _key as String?;
     private var _index as Number = 0;
     private var _tries as Number = 0;
+    private var _setup as Number;
     // True: take the answer as plain text (a String), not parsed JSON.
     var asText as Boolean = false;
     // True for the user's changes: on "queue full" (-101) sent once more.
@@ -94,6 +111,7 @@ class HomeyRequest {
         _method = httpMethod;
         _body = body;
         _callback = callback;
+        _setup = Net.setup;
         _urls = HomeyConfig.baseUrls();
         _key = HomeyConfig.apiKey();
         if (_urls.size() > 0) {
@@ -171,8 +189,7 @@ class HomeyRequest {
             return;
         }
         if (code > 0 || code == Communications.INVALID_HTTP_BODY_IN_NETWORK_RESPONSE) {
-            Net.setPreferredIndex(_index);
-            Net.confirmed = true;
+            Net.answered(_index, code, _setup);
         }
         _callback.invoke(code, data);
         var idle = Net.idle;
