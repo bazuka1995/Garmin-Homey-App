@@ -25,7 +25,6 @@ Built and covered by unit tests (and phone screenshots), not all tried on the re
 
 Still to test on the real devices:
 
-- the cloud address from the watch (it works from the phone app);
 - opening on the saved list with "Updating", two reads at a time over Bluetooth (watch for -101);
 - control over watch Wi-Fi without the phone;
 - setting blinds part-way (the apps assume 0% = closed, 100% = open; opening and closing works);
@@ -38,7 +37,9 @@ Written on 2026-12-24 on the branch `claude/confident-cannon-16e7yx`, **not inst
 - After turning the thermostat on, its mode and fan stayed old until a manual refresh. Both apps now read it twice more, about 2 and 6 s after a change (`readAgain` in `HomeyViewModel.kt`, `readTwice` in `Sync.mc`). The phone never read it again before. The phone tests pass; the watch change was written without the Connect IQ SDK, so build it and run its tests first.
 - `cleanHomeyId` accepts a Homey ID pasted with slashes or as the whole my.homey.app address, and sends the watch the clean ID.
 
-The cloud address works on the user's phone away from home (2026-12-24) with the same API key. It failed at first because extra characters had been pasted with the Homey ID, which `cleanHomeyId` is for.
+The cloud address works on the user's phone away from home (2026-12-24) with the same API key. It failed at first because extra characters had been pasted with the Homey ID, which `cleanHomeyId` is for. The watch works away from home too.
+
+To do on the laptop, where the watch app can be built and tested: the watch's first update away from home is very slow (user, 2026-12-24), later ones are fine. Probable cause, from reading the code: `baseIndex` still points at the local address, and `HomeyRequest` only tries the cloud once that times out; taps made meanwhile wait too. `makeWebRequest` has no timeout setting. Ideas: until `Net.confirmed`, send the first read (never a change or a Flow) to both addresses and keep the first that answers; and let the phone's config message say which address it is using now. Emptying the local IP on the phone is the way round it.
 
 API key permissions, as in `Permissions.kt` (`neededPermissions`) and `Permissions.mc`:
 
