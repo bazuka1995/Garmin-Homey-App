@@ -16,7 +16,7 @@ Read this first. The project was started on 2026-12-14 and has moved between com
 
 ## Status (2026-12-24)
 
-Working on the user's real Homey: settings sent from the phone, the watch loads starred devices, and switching a light on/off from the watch works. The user has also confirmed on the watch that blinds open and close, and that a group made on the phone switches all its lights on/off together.
+Working on the user's real Homey: settings sent from the phone, the watch loads starred devices, and switching a light on/off from the watch works. The user has also confirmed on the watch that blinds open and close, and that a group made on the phone switches all its lights on/off together. Thermostat changes work, and so does Sorting.
 
 Built and covered by unit tests (and phone screenshots), not all tried on the real devices yet:
 
@@ -25,14 +25,15 @@ Built and covered by unit tests (and phone screenshots), not all tried on the re
 
 Still to test on the real devices:
 
-- thermostat control;
-- opening on the saved list with "Updating", two reads at a time over Bluetooth (watch for -101), and the re-read about 2 s after a change (thermostat mode/fan after power);
+- the cloud address: until 2026-12-24 the user had only filled in the local IP, so it has never been used away from home;
+- opening on the saved list with "Updating", two reads at a time over Bluetooth (watch for -101);
 - control over watch Wi-Fi without the phone;
 - setting blinds part-way (the apps assume 0% = closed, 100% = open; opening and closing works);
 - the reply shape of `GET /api/manager/presence/<id>/present` (the docs only say "any"; both apps accept true/false, quoted or not, or an object with `value`/`present`, then fall back to `GET /api/manager/users/user/<id>` `present`);
 - the complication updating from the background service;
-- the widget on the real phone;
-- Sorting drag on the real phone.
+- the widget on the real phone.
+
+Known fault (reported 2026-12-24, cosmetic): after turning the thermostat on, its mode and fan stay old until a manual refresh. Not yet known whether that was on the watch or the phone. The watch reads once, 1.8 s after the change (`Sync.REFRESH_DELAY`), which is perhaps too soon.
 
 API key permissions, as in `Permissions.kt` (`neededPermissions`) and `Permissions.mc`:
 
@@ -126,7 +127,7 @@ Phone (from `android/`):
 - **Theme colours**: Material3 leaks its default purple from a hand-made colour scheme unless every role is set. Since 2026-12-15 `ui/Theme.kt` generates every role instead: Material You (`dynamicDark/LightColorScheme`) or, with "Phone colours" off in Settings, material-kolor's `rememberDynamicColorScheme` from the picked colour.
 - **Phone app design (2026-12-15)**: Material 3 Expressive in the style the user asked for, after sameerasw's Essentials app. Folded: a floating pill (`HorizontalFloatingToolbar`, `ui/BottomBar.kt`) with Controls, Flows, Sorting and Settings tabs, and a watch FAB beside it. Unfolded (≥ 600 dp): `TwoPaneFrame` puts Controls, Flows or Sorting left (with their own pill, `LeftPaneTabs`) and Settings right, split on the hinge (material3-adaptive `currentWindowAdaptiveInfoV2().windowPosture`). Up/down-only blinds have Open and Close but no Stop: the user's Aqara blinds have no stop.
 - **Watch: big Homeys**: the full device list is too big for the watch (-402/-403, "Too many devices"). With starred devices, the watch fetches each with `GET /api/manager/devices/device/<id>` (`SyncEngine`/`ListLoad` in `Sync.mc`), so starring devices in the phone app is required on a big Homey.
-- **Thermostats (2026-12-15)**: a device with `target_temperature` is a thermostat (checked before `onoff`). Mode is `thermostat_mode` or any enum with "mode" in its id; fan is any enum with "fan" in its id; power is `onoff`. Watch: `Thermostat.mc` (menu + temperature screen); phone: `ui/ThermostatCard.kt`. Not yet tried against the user's real device.
+- **Thermostats (2026-12-15)**: a device with `target_temperature` is a thermostat (checked before `onoff`). Mode is `thermostat_mode` or any enum with "mode" in its id; fan is any enum with "fan" in its id; power is `onoff`. Watch: `Thermostat.mc` (menu + temperature screen); phone: `ui/ThermostatCard.kt`. Changes work on the user's real device; see the known fault under Status.
 - **Watch touch**: drag events fire for taps and sideways swipes too, so `DragGesture.mc` only counts a drag after 12 px, mostly vertical, and ignores a tap just after a drag. Number fonts have digits only: draw "°" in a text font.
 - **Glance (2026-12-15)**: the phone's Settings › Watch glance picks two lines, each "summary", "" (nothing), a starred device id or a starred group id, sent as `"glance"` in the config message. The watch app works the lines out on every save (`Devices.saveGlance` → Storage `glanceLines`), so the glance only reads strings. Phone `ui/GlanceSection.kt` `glanceStatus` must match watch `Devices.shortStatus`.
 - **Connection on the watch**: the glance and device list titles show a drawn icon (`Link.mc`, (:glance)): white phone, blue Wi-Fi, grey phone with red line for none. The menu title is a Drawable (`LinkTitle`). The watch turns Wi-Fi on only when needed, so "No phone" doesn't mean controls fail.
