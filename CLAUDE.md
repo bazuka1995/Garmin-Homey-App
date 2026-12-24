@@ -25,7 +25,7 @@ Built and covered by unit tests (and phone screenshots), not all tried on the re
 
 Still to test on the real devices:
 
-- the cloud address: until 2026-12-24 the user had only filled in the local IP, so it has never been used away from home;
+- the cloud address from the watch (it works from the phone app);
 - opening on the saved list with "Updating", two reads at a time over Bluetooth (watch for -101);
 - control over watch Wi-Fi without the phone;
 - setting blinds part-way (the apps assume 0% = closed, 100% = open; opening and closing works);
@@ -38,7 +38,7 @@ Written on 2026-12-24 on the branch `claude/confident-cannon-16e7yx`, **not inst
 - After turning the thermostat on, its mode and fan stayed old until a manual refresh. Both apps now read it twice more, about 2 and 6 s after a change (`readAgain` in `HomeyViewModel.kt`, `readTwice` in `Sync.mc`). The phone never read it again before. The phone tests pass; the watch change was written without the Connect IQ SDK, so build it and run its tests first.
 - `cleanHomeyId` accepts a Homey ID pasted with slashes or as the whole my.homey.app address, and sends the watch the clean ID.
 
-Open: with the local IP and the Homey ID both filled in, the user's phone app loaded no devices away from home. The error message isn't known yet. Athom doesn't document API keys over `connect.athom.com`; other projects report that it works.
+The cloud address works on the user's phone away from home (2026-12-24) with the same API key. It failed at first because extra characters had been pasted with the Homey ID, which `cleanHomeyId` is for.
 
 API key permissions, as in `Permissions.kt` (`neededPermissions`) and `Permissions.mc`:
 
