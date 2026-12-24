@@ -14,9 +14,9 @@ Read this first. The project was started on 2026-12-14 and has moved between com
 - The user is not a developer. Explain in plain words and give exact clicks.
 - Never ask for the Homey API key in chat: the user types it into the phone app. If a key ends up in `watch/resources/settings/properties.xml`, that file and any build must not be shared.
 
-## Status (2026-12-15)
+## Status (2026-12-24)
 
-Working on the user's real Homey: settings sent from the phone, the watch loads starred devices, and switching a light on/off from the watch works.
+Working on the user's real Homey: settings sent from the phone, the watch loads starred devices, and switching a light on/off from the watch works. The user has also confirmed on the watch that blinds open and close, and that a group made on the phone switches all its lights on/off together.
 
 Built and covered by unit tests (and phone screenshots), not all tried on the real devices yet:
 
@@ -28,7 +28,7 @@ Still to test on the real devices:
 - thermostat control;
 - opening on the saved list with "Updating", two reads at a time over Bluetooth (watch for -101), and the re-read about 2 s after a change (thermostat mode/fan after power);
 - control over watch Wi-Fi without the phone;
-- blind direction (the apps assume 0% = closed, 100% = open);
+- setting blinds part-way (the apps assume 0% = closed, 100% = open; opening and closing works);
 - the reply shape of `GET /api/manager/presence/<id>/present` (the docs only say "any"; both apps accept true/false, quoted or not, or an object with `value`/`present`, then fall back to `GET /api/manager/users/user/<id>` `present`);
 - the complication updating from the background service;
 - the widget on the real phone;
