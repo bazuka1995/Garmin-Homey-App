@@ -23,6 +23,12 @@ module Net {
     // Called with a change's request that got "queue full" (app only, see
     // Sync), which sends it again a moment later.
     var full as Method? = null;
+    // Set while the first read is asking both addresses (app only, see
+    // FirstRead): takes the user's changes, which go out as soon as it is
+    // known which address answers.
+    var hold as Method? = null;
+    // Requests to the slower address still open after the other one answered.
+    var loose as Number = 0;
 
     function isTooLarge(code as Number) as Boolean {
         return code == Communications.NETWORK_RESPONSE_TOO_LARGE
@@ -79,6 +85,9 @@ class HomeyRequest {
     // True for the user's changes: on "queue full" (-101) sent once more.
     var retryFull as Boolean = false;
     private var _fullRetried as Boolean = false;
+    // Set: only this address is asked, and the caller does the bookkeeping
+    // (see FirstRead).
+    var only as Number? = null;
 
     function initialize(path as String, httpMethod, body as Dictionary?, callback as Method) {
         _path = path;
@@ -97,6 +106,24 @@ class HomeyRequest {
             _callback.invoke(Net.NOT_CONFIGURED, null);
             return;
         }
+        var one = only;
+        if (one != null) {
+            _index = one % _urls.size();
+            send();
+            return;
+        }
+        var hold = Net.hold;
+        if (retryFull && hold != null) {
+            hold.invoke(self);
+            return;
+        }
+        Net.open++;
+        send();
+    }
+
+    // A change that was held: to the address that answered.
+    function release() as Void {
+        _index = Net.preferredIndex() % _urls.size();
         Net.open++;
         send();
     }
@@ -123,6 +150,10 @@ class HomeyRequest {
     }
 
     function onResponse(code as Number, data as Null or ByteArray or Dictionary or String or PersistedContent.Iterator) as Void {
+        if (only != null) {
+            _callback.invoke(code, data);
+            return;
+        }
         if (Net.shouldTryOtherAddress(code) && _tries < _urls.size()) {
             _index = (_index + 1) % _urls.size();
             send();

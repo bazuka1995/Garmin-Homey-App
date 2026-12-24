@@ -1170,3 +1170,86 @@ module TestKit {
         return text;
     }
 }
+
+// Collects a read's answers, for the tests.
+(:test)
+class TestAnswers {
+    var codes as Array<Number> = [] as Array<Number>;
+
+    function initialize() {
+    }
+
+    function onResponse(code as Number, data) as Void {
+        codes.add(code);
+    }
+}
+
+// The first read asks both addresses: the first good answer counts, once,
+// and its address is remembered; changes wait for it; an error from one
+// address waits for the other.
+(:test)
+function testFirstReadTakesTheFasterAddress(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    var savedIndex = Net.preferredIndex();
+    var savedConfirmed = Net.confirmed;
+    var savedOpen = Net.open;
+    var savedIdle = Net.idle;
+    Net.idle = null;
+    Net.open = 0;
+    Net.loose = 0;
+
+    // Away: the cloud answers, the local address gives up much later.
+    Net.confirmed = false;
+    var got = new TestAnswers();
+    var read = new FirstRead("/x", got.method(:onResponse));
+    read.begin(2);
+    checks.add(Net.open == 1 && Net.hold != null);
+    read.onLeg(1, 200, {});
+    checks.add(got.codes.size() == 1 && got.codes[0] == 200);
+    checks.add(Net.preferredIndex() == 1 && Net.confirmed);
+    checks.add(Net.open == 0 && Net.hold == null && Net.loose == 1);
+    read.onLeg(0, Communications.NETWORK_REQUEST_TIMED_OUT, null);
+    checks.add(got.codes.size() == 1 && Net.preferredIndex() == 1 && Net.loose == 0);
+
+    // Home without internet: the cloud's error comes first, local answers.
+    Net.confirmed = false;
+    got = new TestAnswers();
+    read = new FirstRead("/x", got.method(:onResponse));
+    read.begin(2);
+    read.onLeg(1, 502, null);
+    checks.add(got.codes.size() == 0 && !Net.confirmed);
+    read.onLeg(0, 200, {});
+    checks.add(got.codes.size() == 1 && got.codes[0] == 200 && Net.preferredIndex() == 0 && Net.loose == 0);
+
+    // Neither address: one error, nothing remembered, changes no longer held.
+    Net.confirmed = false;
+    got = new TestAnswers();
+    read = new FirstRead("/x", got.method(:onResponse));
+    read.begin(2);
+    read.onLeg(0, Communications.BLE_CONNECTION_UNAVAILABLE, null);
+    read.onLeg(1, Communications.BLE_CONNECTION_UNAVAILABLE, null);
+    checks.add(got.codes.size() == 1 && got.codes[0] == Communications.BLE_CONNECTION_UNAVAILABLE);
+    checks.add(!Net.confirmed && Net.hold == null && Net.open == 0);
+
+    checks.add(Race.saysMore(401, -300) && !Race.saysMore(-300, 401) && !Race.saysMore(404, 401));
+    checks.add(Race.saysMore(Communications.BLE_QUEUE_FULL, -300) && !Race.saysMore(-300, Communications.BLE_QUEUE_FULL));
+
+    Net.setPreferredIndex(savedIndex);
+    Net.confirmed = savedConfirmed;
+    Net.open = savedOpen;
+    Net.idle = savedIdle;
+    return TestKit.allTrue(checks, logger);
+}
+
+// A thermostat's refresh is followed by one more, and stop forgets both.
+(:test)
+function testThermostatIsReadTwice(logger as Test.Logger) as Boolean {
+    var checks = [] as Array<Boolean>;
+    var twice = {"t" => true};
+    var due = {"t" => 1000, "a" => 1000};
+    Sync.dueAgain(due, twice, Sync.takeDue(due, 1000), 1000);
+    checks.add(due.size() == 1 && due["t"] == 1000 + Sync.SECOND_DELAY && twice.size() == 0);
+    Sync.dueAgain(due, twice, Sync.takeDue(due, 9000), 9000);
+    checks.add(due.size() == 0);
+    return TestKit.allTrue(checks, logger);
+}

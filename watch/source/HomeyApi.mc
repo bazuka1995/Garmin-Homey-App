@@ -18,15 +18,13 @@ module HomeyApi {
     const NOT_CONFIGURED = Net.NOT_CONFIGURED;
 
     function getDevices(callback as Method) as Void {
-        var request = new HomeyRequest("/api/manager/devices/device/", Communications.HTTP_REQUEST_METHOD_GET, null, callback);
-        request.start();
+        new FirstRead("/api/manager/devices/device/", callback).start();
     }
 
     // One device. Much smaller than the full list, which a big Homey makes
     // too large for the watch.
     function getDevice(deviceId as String, callback as Method) as Void {
-        var request = new HomeyRequest("/api/manager/devices/device/" + deviceId, Communications.HTTP_REQUEST_METHOD_GET, null, callback);
-        request.start();
+        new FirstRead("/api/manager/devices/device/" + deviceId, callback).start();
     }
 
     function isTooLarge(code as Number) as Boolean {

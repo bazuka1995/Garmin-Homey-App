@@ -106,6 +106,16 @@ module Sync {
         return out;
     }
 
+    // The ids just taken that are to be read twice: due once more, later.
+    function dueAgain(due as Dictionary, twice as Dictionary, taken as Array, now as Number) as Void {
+        for (var i = 0; i < taken.size(); i++) {
+            if (twice.hasKey(taken[i])) {
+                twice.remove(taken[i]);
+                due[taken[i]] = now + SECOND_DELAY;
+            }
+        }
+    }
+
     // Milliseconds until the first due time or retryAt (null: nothing to wait for).
     function nextDelay(due as Dictionary, retryAt, now as Number) as Number? {
         var best = retryAt instanceof Number ? retryAt - now : null;
@@ -327,10 +337,11 @@ class SyncEngine {
     // ---- Reads ----
 
     // At most _parallel reads at once during the load (one until an address
-    // answered), one at a time otherwise, and only while nothing else fills
+    // answered, or while the slower address of that first read is still
+    // open: the watch's queue is short), one at a time otherwise, and only while nothing else fills
     // the slots: the user's changes go first.
     private function limit() as Number {
-        return load != null && Net.confirmed ? _parallel : 1;
+        return load != null && Net.confirmed && Net.loose == 0 ? _parallel : 1;
     }
 
     function pump() as Void {
@@ -422,11 +433,8 @@ class SyncEngine {
             if (_queue.indexOf(ids[i]) < 0) {
                 _queue.add(ids[i] as String);
             }
-            if (_twice.hasKey(ids[i])) {
-                _twice.remove(ids[i]);
-                _due[ids[i]] = now + Sync.SECOND_DELAY;
-            }
         }
+        Sync.dueAgain(_due, _twice, ids, now);
         pump();
         wake();
     }
