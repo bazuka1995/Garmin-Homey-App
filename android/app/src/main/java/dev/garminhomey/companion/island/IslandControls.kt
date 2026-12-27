@@ -180,9 +180,16 @@ class IslandControls(
         changeClimate(id, "target_temperature", target, number) { it.copy(target = target) }
     }
 
+    /** One of a thermostat's fan speeds, by its option's ID. */
+    fun fan(id: String, speed: String): Unit = synchronized(lock) {
+        val fan = changes.value.rows.firstOrNull { it.id == id }?.climate?.fan ?: return
+        if (speed == fan.value || fan.options.none { it.id == speed }) return
+        changeClimate(id, fan.capability, speed, nudge = null) { it.copy(fan = it.fan?.copy(value = speed)) }
+    }
+
     /**
-     * Shows and sends one change to a thermostat. Power and target can both be
-     * on their way: the last to finish reads the thermostat and shows how it
+     * Shows and sends one change to a thermostat. Power, target and fan can all
+     * be on their way: the last to finish reads the thermostat and shows how it
      * ended, for all of them. Call it inside [lock].
      */
     private fun changeClimate(id: String, capability: String, value: Any, nudge: Int?, change: (RowClimate) -> RowClimate) {

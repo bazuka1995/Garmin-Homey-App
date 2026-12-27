@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialkolor.rememberDynamicColorScheme
+import dev.garminhomey.companion.EnumCap
 import dev.garminhomey.companion.ui.formatTemperature
 import dev.garminhomey.companion.widget.RowClimate
 import dev.garminhomey.companion.widget.WidgetAction
@@ -52,10 +56,15 @@ private val LineGap = 6.dp
 /** The Island gives a page at most 640 dp; what's over it scrolls. */
 private const val MAX_HEIGHT_DP = 640
 private const val LINE_DP = 60
+private const val FAN_DP = 44
 
 /** A first guess at the page's height, so it hardly jumps before the real one is known. */
 fun islandPageHeight(rows: List<WidgetRow>): Int =
-    (80 + islandLayout(rows).size.coerceAtLeast(1) * (LINE_DP + LineGap.value.toInt())).coerceAtMost(MAX_HEIGHT_DP)
+    (80 + islandLayout(rows).size.coerceAtLeast(1) * (LINE_DP + LineGap.value.toInt()) +
+        rows.count { it.climate?.showsFan == true } * FAN_DP).coerceAtMost(MAX_HEIGHT_DP)
+
+/** The fan speeds only show while the thermostat runs, to keep the page short. */
+private val RowClimate.showsFan: Boolean get() = on && fan != null
 
 /** Colours from the Island's own accent; its background shows through the page. */
 @Composable
@@ -69,6 +78,7 @@ fun IslandPage(
     state: IslandState,
     onTap: (id: String, action: WidgetAction) -> Unit,
     onNudge: (id: String, steps: Int) -> Unit,
+    onFan: (id: String, speed: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -111,7 +121,7 @@ fun IslandPage(
                 line.forEach { row ->
                     val climate = row.climate
                     when {
-                        climate != null -> ClimateTile(row, climate, onTap, onNudge, Modifier.weight(1f))
+                        climate != null -> ClimateTile(row, climate, onTap, onNudge, onFan, Modifier.weight(1f))
                         row.kind == WidgetKind.SWITCH -> SwitchTile(row, onTap, Modifier.weight(1f))
                         else -> BlindTile(row, onTap, Modifier.weight(1f))
                     }
@@ -168,13 +178,14 @@ private fun BlindTile(row: WidgetRow, onTap: (String, WidgetAction) -> Unit, mod
     }
 }
 
-/** The tile switches the thermostat, if it can be; − and + change its target. */
+/** The tile switches the thermostat, if it can be; − and + change its target, and a line below its fan speed. */
 @Composable
 private fun ClimateTile(
     row: WidgetRow,
     climate: RowClimate,
     onTap: (String, WidgetAction) -> Unit,
     onNudge: (String, Int) -> Unit,
+    onFan: (String, String) -> Unit,
     modifier: Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -182,24 +193,27 @@ private fun ClimateTile(
     val back by animateColorAsState(if (lit) colors.primary else colors.surfaceContainerHighest, label = "tile")
     val front by animateColorAsState(if (lit) colors.onPrimary else colors.onSurface, label = "tile text")
     val content = @Composable {
-        Row(
-            Modifier.heightIn(min = LINE_DP.dp).padding(start = 14.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Label(row, Modifier.weight(1f).padding(vertical = 8.dp), climate.status)
-            FilledTonalIconButton(onClick = { onNudge(row.id, -1) }, enabled = climate.next(-1) != climate.target) {
-                Icon(Icons.Rounded.Remove, contentDescription = "${row.name} cooler")
+        Column {
+            Row(
+                Modifier.heightIn(min = LINE_DP.dp).padding(start = 14.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Label(row, Modifier.weight(1f).padding(vertical = 8.dp), climate.status)
+                FilledTonalIconButton(onClick = { onNudge(row.id, -1) }, enabled = climate.next(-1) != climate.target) {
+                    Icon(Icons.Rounded.Remove, contentDescription = "${row.name} cooler")
+                }
+                Text(
+                    formatTemperature(climate.target, climate.step),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.widthIn(min = 56.dp),
+                )
+                FilledTonalIconButton(onClick = { onNudge(row.id, 1) }, enabled = climate.next(1) != climate.target) {
+                    Icon(Icons.Rounded.Add, contentDescription = "${row.name} warmer")
+                }
             }
-            Text(
-                formatTemperature(climate.target, climate.step),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier.widthIn(min = 56.dp),
-            )
-            FilledTonalIconButton(onClick = { onNudge(row.id, 1) }, enabled = climate.next(1) != climate.target) {
-                Icon(Icons.Rounded.Add, contentDescription = "${row.name} warmer")
-            }
+            if (climate.showsFan) climate.fan?.let { fan -> FanLine(row.name, fan, lit) { onFan(row.id, it) } }
         }
     }
     if (climate.canSwitch) {
@@ -216,6 +230,34 @@ private fun ClimateTile(
         )
     } else {
         Surface(shape = Tile, color = back, contentColor = front, modifier = modifier, content = content)
+    }
+}
+
+/** A button per speed; the current one is filled. None is, while the fan is on a speed that isn't offered (Auto). */
+@Composable
+private fun FanLine(name: String, fan: EnumCap, lit: Boolean, onPick: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val picked = if (lit) ButtonDefaults.filledTonalButtonColors(colors.onPrimary, colors.primary)
+    else ButtonDefaults.filledTonalButtonColors(colors.primary, colors.onPrimary)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).height((FAN_DP - 8).dp),
+        horizontalArrangement = Arrangement.spacedBy(LineGap),
+    ) {
+        fan.options.forEach { speed ->
+            val current = speed.id == fan.value
+            FilledTonalButton(
+                onClick = { onPick(speed.id) },
+                colors = if (current) picked else ButtonDefaults.filledTonalButtonColors(),
+                contentPadding = ButtonDefaults.TextButtonContentPadding,
+                modifier = Modifier.weight(1f).fillMaxHeight().semantics {
+                    role = Role.RadioButton
+                    selected = current
+                    contentDescription = "$name fan ${speed.title}"
+                },
+            ) {
+                Text(speed.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

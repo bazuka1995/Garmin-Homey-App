@@ -121,7 +121,7 @@ class IslandService : ComposeIslandProviderService() {
             ) {
                 // Room for the camera.
                 Spacer(Modifier.height(with(density) { (info?.cameraClearancePx ?: 0).toDp() }.coerceAtLeast(12.dp)))
-                IslandPage(state, controls::tap, controls::nudge)
+                IslandPage(state, controls::tap, controls::nudge, controls::fan)
             }
         }
     }

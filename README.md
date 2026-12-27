@@ -133,7 +133,7 @@ If you use the Island from the [Essentials](https://github.com/sameerasw/essenti
 
 1. In the phone app: **Settings › Essentials Island › Choose**, and tick up to 8 lights, plugs, blinds, thermostats or groups. The arrows change their order. They don't have to be starred.
 2. In Essentials: **Island › Island apps**, turn on **Homey** and tap **Allow**.
-3. Expand the Island and tap the **Homey** card. Tap a light or plug to switch it, or **Open** or **Close** on a blind. On a thermostat, **−** and **+** change the temperature, and a tap on the rest of its row switches it on or off, if it has a power switch. Its mode and fan speed are in the app.
+3. Expand the Island and tap the **Homey** card. Tap a light or plug to switch it, or **Open** or **Close** on a blind. On a thermostat, **−** and **+** change the temperature, and a tap on the rest of its row switches it on or off, if it has a power switch. While it's on, **Low**, **Medium** and **High** set its fan speed. Its mode and other fan speeds are in the app.
 
 The page asks Homey for the latest each time it opens; the card itself can be a little behind when something was switched elsewhere. It needs Android 11 or later.
 

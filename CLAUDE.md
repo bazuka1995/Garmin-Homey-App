@@ -32,7 +32,7 @@ Still to test on the real devices:
 - the reply shape of `GET /api/manager/presence/<id>/present` (the docs only say "any"; both apps accept true/false, quoted or not, or an object with `value`/`present`, then fall back to `GET /api/manager/users/user/<id>` `present`);
 - the complication updating from the background service;
 - the widget on the real phone;
-- the Essentials Island: allowing it, the card, whether the page's height, colours and camera space are right (folded and unfolded), taps not opening the app, blinds, and the thermostat row (only tested with a pretend Essentials). The card and folded page look right on the phone (2026-12-27);
+- the Essentials Island: allowing it, the card, whether the page's height, colours and camera space are right (folded and unfolded), taps not opening the app, blinds, and what the thermostat row does (only tested with a pretend Essentials). The card, folded page and thermostat row look right on the phone (2026-12-27);
 - Sorting drag on the real phone.
 
 API key permissions, as in `Permissions.kt` (`neededPermissions`) and `Permissions.mc`:
@@ -50,6 +50,7 @@ A debug build signed on a different computer can't update the installed phone ap
 - It's the release build, so `run-as` and other debugging over USB don't work with it. The version code is the number of commits, so never rewrite `main`'s history.
 - The signing key is only in the repository's `HOMEY_KEYSTORE` secret and in the file the user was given on 2026-12-27 (a base64 PKCS12 keystore, alias `homey`). Never commit it: this repository is public. Without the secret a push is only tested. The workflow refuses any other key (`KEY_SHA256`). If it's lost, a new key means uninstalling once.
 - A build from a computer has another key: it can't install over a release, or the other way round, without uninstalling (which erases the settings).
+- `ci/try.sh` failed once on 2026-12-27 without a crash (Settings never seen) and passed on a second try of the same APK; the cause isn't known. It now prints what was on screen.
 
 ## Setting up a new computer
 
@@ -120,7 +121,7 @@ Phone (from `android/`):
   - It uses Essentials' own provider SDK, copied unchanged into `com/sameerasw/island` (see `NOTICE.txt`) as it isn't published. No Tasker Island Integration, unlike Awake.
   - Essentials binds `IslandService` while the Island runs, once allowed there. `IslandControls` has the logic (tested with a pretend Homey); `IslandHome` makes the one that the app, widget and Island share. Changes are passed around: `syncWidget` and `WidgetWorker` call `adopt`, and `settled` updates the widget.
   - The Island opens the app if a touch gets no answer within about 350 ms, hence `keepAlive` on every touch down. This isn't in the SDK's documentation (Tasker Island Integration's source says so).
-  - A thermostat's row (`WidgetRow.climate`, which the widget ignores) has power, − and + (`IslandControls.changeClimate`). Only the last target goes to Homey, 0.8 s after the taps stop; when power and target are both on their way, the last to finish reads it back, after 2 s, for both. The user also wants its fan speed there later (not mode).
+  - A thermostat's row (`WidgetRow.climate`, which the widget ignores) has power, − and +, and fan speeds while it's on (`IslandControls.changeClimate`). Only the last target goes to Homey, 0.8 s after the taps stop; when several changes are on their way, the last to finish reads it back, after 2 s, for all. Only Low, Medium and High are offered, as the user asked (`FAN_SPEEDS`); no mode, as it changes once a season.
   - A blind is read again for about 22 s after Open or Close, and shows "Opening…" until its position changes.
 - **Watch Storage keys** (what each file reads and writes):
   - From the phone (`PhoneLink.mc`): `cfgUrl`, `cfgCloud`, `cfgKey`, `favs`, `groups`, `extra`, `glance`, `accent`, `flows`, `warn`, `buzz` (stored only when false), `presence`, `comp`, `order`, `layout`.

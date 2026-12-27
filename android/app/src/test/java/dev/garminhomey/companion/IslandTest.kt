@@ -36,7 +36,8 @@ class IslandTest {
 
     private val aircon = HomeyDevice(
         "t1", "Thermostat", "Living room", Kind.THERMOSTAT, "target_temperature", 23.0,
-        climate = Climate(23.0, 16.0, 24.0, 0.5, 25.5, EnumCap("thermostat_mode", "cool", listOf(Choice("off", "Off"), Choice("cool", "Cool"))), null, false),
+        climate = Climate(23.0, 16.0, 24.0, 0.5, 25.5, EnumCap("thermostat_mode", "cool", listOf(Choice("off", "Off"), Choice("cool", "Cool"))),
+            EnumCap("fan_speed", "auto", listOf("off", "low", "medium", "high", "auto").map { Choice(it, it.replaceFirstChar(Char::uppercase)) }), false),
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -339,6 +340,44 @@ class IslandTest {
     }
 
     @Test
+    fun onlyTheUsefulFanSpeedsAreOffered() {
+        val fan = row(aircon).climate!!.fan!!
+        assertEquals(listOf("low", "medium", "high"), fan.options.map { it.id })
+        assertEquals("auto", fan.value) // so none is filled
+        // Homey's IDs can be numbers; then the names say which is which.
+        val numbered = EnumCap("fan_mode", "2", listOf(Choice("0", "Auto"), Choice("1", "Low"), Choice("2", "High")))
+        val other = aircon.copy(climate = aircon.climate!!.copy(fan = numbered))
+        assertEquals(listOf("1", "2"), row(other).climate!!.fan!!.options.map { it.id })
+        val none = aircon.copy(climate = aircon.climate!!.copy(fan = numbered.copy(options = listOf(Choice("0", "Auto")))))
+        assertNull(row(none).climate!!.fan)
+    }
+
+    @Test
+    fun fanSpeedIsSentWithTheOtherChanges() = runBlocking {
+        val homey = Pretend(aircon)
+        homey.loaded()
+        homey.controls.fan("t1", "auto") // not offered
+        homey.controls.tap("t1", WidgetAction.TOGGLE)
+        homey.controls.nudge("t1", -1)
+        homey.controls.fan("t1", "high")
+        homey.controls.fan("t1", "high") // already is
+        assertEquals("high", homey.climate().fan!!.value)
+        homey.finished()
+        assertEquals(
+            listOf<Pair<String, Any>>("onoff" to true, "fan_speed" to "high", "target_temperature" to 22.5),
+            homey.sent.map { it.second to it.third },
+        )
+        assertEquals("high", homey.climate().fan!!.value)
+        assertTrue(homey.climate().on)
+        assertEquals(1, homey.settled.size)
+        // One that fails goes back.
+        homey.failSend = "Homey didn't answer"
+        homey.controls.fan("t1", "low")
+        homey.until { it.error != null }
+        assertEquals("high", homey.climate().fan!!.value)
+    }
+
+    @Test
     fun aReadDuringTemperatureTapsDoesntUndoThem() = runBlocking {
         val homey = Pretend(aircon)
         homey.loaded()
@@ -432,7 +471,8 @@ class IslandSettingsTest {
     @Test
     fun thermostatRowsAreSaved() {
         for (power in listOf(true, null)) {
-            val climate = Climate(21.5, 5.0, 30.0, 0.5, null, EnumCap("thermostat_mode", "heat", listOf(Choice("heat", "Heat"))), null, power)
+            val climate = Climate(21.5, 5.0, 30.0, 0.5, null, EnumCap("thermostat_mode", "heat", listOf(Choice("heat", "Heat"))),
+                EnumCap("fan_speed", if (power == null) null else "low", listOf(Choice("low", "Low"))), power)
             val row = deviceRow(HomeyDevice("t", "Heating", "Hall", Kind.THERMOSTAT, "target_temperature", 21.5, climate = climate))
             assertEquals(row, widgetRowFromJson(org.json.JSONObject(row.toJson().toString())))
         }

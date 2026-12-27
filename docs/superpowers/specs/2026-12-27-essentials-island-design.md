@@ -26,4 +26,4 @@ lives only in the Brief (the Island's expanded overview), never as a pill.
 
 ## Added later on 2026-12-27: thermostats
 
-The user asked for the thermostat too. It gets a full-width row: room temperature and mode, − target +, and a tap on the row for power (if it has `onoff`). It counts as one of the 8. Mode stays in the app; fan speed is wanted next, once this has been tried.
+The user asked for the thermostat too. It gets a full-width row: room temperature and mode, − target +, and a tap on the row for power (if it has `onoff`). It counts as one of the 8. Mode stays in the app; the fan speed is a line of buttons (Low, Medium and High only, as the user asked) that shows while the thermostat is on.

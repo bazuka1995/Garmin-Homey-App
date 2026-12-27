@@ -391,7 +391,7 @@ class ScreenshotTest {
         captureRoboImage("build/outputs/roborazzi/island-page.png") {
             IslandTheme(Color(0xFFA8C7FA), dark = true) {
                 Column(Modifier.background(Color.Black).padding(16.dp)) {
-                    IslandPage(IslandState(rows, configured = true, picked = 8, error = "Couldn't change Floor lamp: Homey didn't answer"), { _, _ -> }, { _, _ -> })
+                    IslandPage(IslandState(rows, configured = true, picked = 8, error = "Couldn't change Floor lamp: Homey didn't answer"), { _, _ -> }, { _, _ -> }, { _, _ -> })
                 }
             }
         }

@@ -1,7 +1,9 @@
 package dev.garminhomey.companion.widget
 
+import dev.garminhomey.companion.Choice
 import dev.garminhomey.companion.Climate
 import dev.garminhomey.companion.DeviceGroup
+import dev.garminhomey.companion.EnumCap
 import dev.garminhomey.companion.GroupType
 import dev.garminhomey.companion.HomeyDevice
 import dev.garminhomey.companion.Kind
@@ -69,6 +71,8 @@ data class RowClimate(
     val canSwitch: Boolean,
     /** "Cool", "Heat"...; null when it has none, or that's "off". */
     val mode: String?,
+    /** Its fan speed, if it has one to choose. */
+    val fan: EnumCap? = null,
 ) {
     /** "Now 25.5° · Cool" */
     val status: String
@@ -79,6 +83,13 @@ data class RowClimate(
 
     fun next(steps: Int): Double = nextTarget(target, measured, min, max, step, steps)
 }
+
+/** The speeds to choose from. Off and Auto are left out on purpose: the user has no use for them here. */
+private val FAN_SPEEDS = setOf("low", "medium", "high")
+
+private fun fanSpeeds(fan: EnumCap): EnumCap? = fan
+    .copy(options = fan.options.filter { it.id.lowercase() in FAN_SPEEDS || it.title.lowercase() in FAN_SPEEDS })
+    .takeIf { it.options.isNotEmpty() }
 
 private fun rowClimate(climate: Climate): RowClimate {
     val off = climate.mode?.value.equals("off", ignoreCase = true)
@@ -91,6 +102,7 @@ private fun rowClimate(climate: Climate): RowClimate {
         on = climate.power != false && !off,
         canSwitch = climate.power != null,
         mode = if (off) null else climate.mode?.currentTitle,
+        fan = climate.fan?.let(::fanSpeeds),
     )
 }
 
@@ -282,6 +294,23 @@ private fun RowClimate.toJson(): JSONObject = JSONObject()
     .put("on", on)
     .put("canSwitch", canSwitch)
     .put("mode", mode)
+    .put("fan", fan?.toJson())
+
+private fun EnumCap.toJson(): JSONObject = JSONObject()
+    .put("cap", capability)
+    .put("value", value)
+    .put("options", JSONArray(options.map { JSONObject().put("id", it.id).put("title", it.title).put("watch", it.watchTitle) }))
+
+private fun enumCapFromJson(item: JSONObject): EnumCap {
+    val options = item.optJSONArray("options")
+    return EnumCap(
+        capability = item.optString("cap"),
+        value = item.optString("value").takeIf { it.isNotEmpty() },
+        options = (0 until (options?.length() ?: 0)).mapNotNull { i ->
+            options!!.optJSONObject(i)?.let { Choice(it.optString("id"), it.optString("title"), it.optString("watch")) }
+        },
+    )
+}
 
 private fun rowClimateFromJson(item: JSONObject): RowClimate {
     fun number(key: String) = item.optDouble(key).takeUnless { it.isNaN() }
@@ -294,6 +323,7 @@ private fun rowClimateFromJson(item: JSONObject): RowClimate {
         on = item.optBoolean("on"),
         canSwitch = item.optBoolean("canSwitch"),
         mode = item.optString("mode").takeIf { it.isNotEmpty() },
+        fan = item.optJSONObject("fan")?.let(::enumCapFromJson),
     )
 }
 
