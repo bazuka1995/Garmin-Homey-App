@@ -408,7 +408,7 @@ private fun WhichDevices(warn: WarnSettings) {
             ) { Text("Choose…", maxLines = 1) }
         }
         when {
-            !choosing -> Hint("Every starred device that switches on and off. To leave some out, tap Choose….")
+            !choosing -> Hint("Every starred device that switches on and off. To leave some out, tap Choose.")
             warn.candidates.isEmpty() -> Hint("Star lights on the Controls tab to pick them here.")
             else -> {
                 warn.candidates.forEach { device ->

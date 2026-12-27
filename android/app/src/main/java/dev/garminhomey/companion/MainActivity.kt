@@ -173,6 +173,7 @@ private fun HomeyViewModel.watchExtras() = WatchExtras(
     deviceOptions = glanceOptions(favourites, devices, groups),
     tempOptions = temperatureOptions(devices),
     onFace = ::pickFace,
+    onRetryUsers = if (usersForbidden) null else ::loadUsers,
 )
 
 /** Folded or a normal phone: one screen at a time, picked in the pill. */

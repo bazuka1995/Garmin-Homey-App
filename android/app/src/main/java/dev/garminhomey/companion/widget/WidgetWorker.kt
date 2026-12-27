@@ -19,6 +19,8 @@ import dev.garminhomey.companion.Settings
 import dev.garminhomey.companion.isGroupId
 import dev.garminhomey.companion.island.IslandHome
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -49,13 +51,12 @@ class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         }
         try {
             val favourites = settings.favourites
+            val before = WidgetStore.beforeRefresh(context)
             val devices = api.someDevices(idsToLoad(favourites, settings))
-            val rows = widgetRows(favourites, devices, settings.groups)
-            WidgetStore.update(context) {
-                it.copy(rows = rows, updatedAt = System.currentTimeMillis(), error = null, refreshingSince = 0)
-            }
+            WidgetStore.refreshed(context, before, widgetRows(favourites, devices, settings.groups))
         } catch (e: CancellationException) {
-            WidgetStore.update(context) { it.copy(refreshingSince = 0) }
+            // The phone stopped it: "Updating…" must still go.
+            withContext(NonCancellable) { WidgetStore.update(context) { it.copy(refreshingSince = 0) } }
             throw e
         } catch (e: Exception) {
             WidgetStore.update(context) { it.copy(error = e.message ?: "Couldn't update", refreshingSince = 0) }
@@ -84,7 +85,7 @@ class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 if (failure == null) failure = e
             }
         }
-        // Ask Homey what it has now; if it can't say, a failed change goes back to how it was.
+        // Ask Homey what it has now.
         val fresh = try {
             val ids = if (isGroupId(before.id)) idsToLoad(listOf(before.id), settings) else listOf(before.id)
             widgetRows(listOf(before.id), api.someDevices(ids), settings.groups).firstOrNull()
@@ -94,10 +95,8 @@ class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             null
         }
         val error = failure?.let { "Couldn't change ${before.name}: ${it.message ?: "no answer"}" }
-        // Sent but not read back: show where it went, not "Opening…" until the next refresh.
-        val shown = fresh ?: if (failure != null) before else before.settledAfter(action)
-        WidgetStore.tapDone(context, number, shown, error)
-        if (failure == null) IslandHome.controls(context).adopt(listOf(shown))
+        val shown = WidgetStore.tapDone(context, number, before, action, fresh, error)
+        if (failure == null && shown != null) IslandHome.controls(context).adopt(listOf(shown))
         if (failure == null && fresh != null) {
             WidgetStore.update(context) { it.copy(updatedAt = System.currentTimeMillis()) }
         }

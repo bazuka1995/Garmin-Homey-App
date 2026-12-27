@@ -3,9 +3,12 @@ package dev.garminhomey.companion
 import dev.garminhomey.companion.widget.WidgetAction
 import dev.garminhomey.companion.widget.WidgetIcon
 import dev.garminhomey.companion.widget.WidgetKind
+import dev.garminhomey.companion.widget.WidgetRow
 import dev.garminhomey.companion.widget.WidgetSnapshot
 import dev.garminhomey.companion.widget.afterAction
 import dev.garminhomey.companion.widget.mergeWidgetRows
+import dev.garminhomey.companion.widget.refreshedRows
+import dev.garminhomey.companion.widget.rowAfterSend
 import dev.garminhomey.companion.widget.toJson
 import dev.garminhomey.companion.widget.widgetCommand
 import dev.garminhomey.companion.widget.widgetRows
@@ -178,6 +181,36 @@ class WidgetTest {
         }
         assertEquals("Opening…", rows.getValue("b1").afterAction(WidgetAction.OPEN).status)
         assertFalse(rows.getValue("c1").afterAction(WidgetAction.OPEN).on)
+    }
+
+    @Test
+    fun aRefreshKeepsWhatIsNewer() {
+        fun row(id: String, status: String) =
+            WidgetRow(id, id, WidgetKind.SWITCH, WidgetIcon.LIGHT, status, on = status == "On", capability = "onoff", targets = listOf(id))
+        val before = listOf(row("a", "Off"), row("b", "Off"), row("c", "Off"), row("d", "Off"))
+        val fresh = listOf(row("a", "On"), row("b", "Off"), row("c", "Off"), row("d", "On"))
+        // Nothing happened meanwhile: Homey's answer.
+        assertEquals(fresh, refreshedRows(fresh, before, before, emptySet()))
+        // "b" was tapped meanwhile, "c" was being sent when Homey was asked, "d" was unstarred and "e" starred.
+        val now = listOf(row("a", "Off"), row("b", "On"), row("c", "On"), row("e", "On"))
+        assertEquals(
+            listOf(row("a", "On"), row("b", "On"), row("c", "On"), row("e", "On")),
+            refreshedRows(fresh, before.map { if (it.id == "c") row("c", "On") else it }, now, setOf("c")),
+        )
+        // Removed from Homey: gone here too.
+        assertEquals(fresh.take(3), refreshedRows(fresh.take(3), before, before, emptySet()))
+    }
+
+    @Test
+    fun aBlindShowsWhereItGoesUntilItReportsIt() {
+        fun blind(status: String) =
+            WidgetRow("b", "Blind", WidgetKind.BLIND, WidgetIcon.BLIND, status, capability = "windowcoverings_set", targets = listOf("b"))
+        val closed = blind("0% open")
+        // Homey hasn't heard from it yet: not "0% open" until the next refresh.
+        assertEquals("Open", rowAfterSend(closed, WidgetAction.OPEN, closed, closed).status)
+        assertEquals("35% open", rowAfterSend(closed, WidgetAction.OPEN, closed, blind("35% open")).status)
+        assertEquals("100% open", rowAfterSend(blind("100% open"), WidgetAction.OPEN, blind("100% open"), blind("100% open")).status)
+        assertEquals("Open", rowAfterSend(closed, WidgetAction.OPEN, closed, null).status)
     }
 
     @Test

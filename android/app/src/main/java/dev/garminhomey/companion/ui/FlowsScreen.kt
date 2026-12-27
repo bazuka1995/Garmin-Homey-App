@@ -112,7 +112,7 @@ fun FlowsContent(
                 title = { Text("Flows") },
                 subtitle = {
                     if (flows.isNotEmpty()) {
-                        Text("${flows.size} ${if (flows.size == 1) "flow" else "flows"} you can start")
+                        Text("${flows.size} ${if (flows.size == 1) "Flow" else "Flows"} you can start")
                     }
                 },
                 actions = {

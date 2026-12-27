@@ -130,7 +130,12 @@ data class SortItem(
     val device: HomeyDevice? = null,
     val group: DeviceGroup? = null,
     val advanced: Boolean = false,
-)
+    /** Homey no longer lists this device: it was removed there, but is still starred here. */
+    val gone: Boolean = false,
+) {
+    /** The line under its name. */
+    val label: String get() = if (gone) "Not in Homey any more" else kind.label + if (advanced) " · Advanced" else ""
+}
 
 /**
  * A room on the Sorting tab with its starred devices in their order. [other]
@@ -145,8 +150,14 @@ data class SortRoom(val name: String, val devices: List<SortItem>, val other: Bo
     val label: String get() = if (other) "Other" else watchRoomName(name)
 }
 
-/** The rows for [order], named from what's loaded (a device that hasn't loaded yet is "Starred device"). */
-fun sortItems(order: List<String>, devices: List<HomeyDevice>, groups: List<DeviceGroup>, flows: List<StarredFlow>): List<SortItem> {
+/**
+ * The rows for [order], named from what's loaded (a device that hasn't loaded
+ * yet is "Starred device"). [existing] is every device ID Homey lists, or null
+ * while that isn't known.
+ */
+fun sortItems(
+    order: List<String>, devices: List<HomeyDevice>, groups: List<DeviceGroup>, flows: List<StarredFlow>, existing: Set<String>? = null,
+): List<SortItem> {
     val devicesById = devices.associateBy { it.id }
     val groupsById = groups.associateBy { it.id }
     return order.mapNotNull { ref ->
@@ -161,7 +172,7 @@ fun sortItems(order: List<String>, devices: List<HomeyDevice>, groups: List<Devi
             }
             else -> {
                 val device = devicesById[ref]
-                SortItem(ref, device?.name ?: "Starred device", SortKind.DEVICE, device = device)
+                SortItem(ref, device?.name ?: "Starred device", SortKind.DEVICE, device = device, gone = device == null && existing != null && ref !in existing)
             }
         }
     }
@@ -218,7 +229,7 @@ class SortingActions(
 @Composable
 fun SortingScreen(vm: HomeyViewModel, onControls: (() -> Unit)?) {
     val sorting = vm.sorting
-    val items = sortItems(sorting.order, vm.devices, vm.groups, vm.starredFlows)
+    val items = sortItems(sorting.order, vm.devices, vm.groups, vm.starredFlows, existing = vm.homeyIds)
     SortingContent(
         items = items,
         layout = sorting.layout,
@@ -247,7 +258,7 @@ private val LayoutChoices = listOf(
 /** What each layout looks like on the watch, in words. */
 private val LayoutHelpTexts = listOf(
     LAYOUT_LIST to "Everything in one scrolling list, in the order you set below.",
-    LAYOUT_FOLDERS to "Group devices by room. Tap a group to see its devices.",
+    LAYOUT_FOLDERS to "Group devices by room. Tap a room to see its devices.",
 )
 
 /** The Sorting tab without the view model, so it can be previewed and tested. */
@@ -377,7 +388,7 @@ fun SortingContent(
                     SortRow(
                         icon = { ItemIcon(item) },
                         title = item.name,
-                        label = item.kind.label + if (item.advanced) " · Advanced" else "",
+                        label = item.label,
                         index = index,
                         count = listed.size,
                         dragging = dragging,
@@ -725,7 +736,7 @@ private fun RoomCard(
                     Icons.Rounded.ExpandMore,
                     contentDescription = null,
                     tint = colors.onSurfaceVariant,
-                    modifier = Modifier.rotate(turn).padding(end = if (handle == null) 16.dp else 0.dp),
+                    modifier = Modifier.padding(end = if (handle == null) 16.dp else 0.dp).rotate(turn),
                 )
             }
             if (handle != null) {
@@ -762,7 +773,7 @@ private fun RoomDevices(room: SortRoom, actions: SortingActions, haptics: Haptic
                 SortRow(
                     icon = { ItemIcon(item) },
                     title = item.name,
-                    label = item.kind.label,
+                    label = item.label,
                     index = index,
                     count = list.size,
                     dragging = dragging,

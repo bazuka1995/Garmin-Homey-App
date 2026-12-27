@@ -23,6 +23,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -123,11 +124,15 @@ private val ColourPresets = listOf(
 )
 private val WhitePresets = listOf(Preset("Warm white", temperature = 0.85f), Preset("Cool white", temperature = 0.1f))
 
-/** The small round button on a light's card, filled with the light's colour. */
+/**
+ * The small round button on a light's card, filled with the light's colour.
+ * It takes 48 dp, as a near miss would switch the light.
+ */
 @Composable
 fun ColourButton(colour: Color, onClick: () -> Unit, modifier: Modifier = Modifier, label: String = "Colour") {
     Box(
         modifier
+            .minimumInteractiveComponentSize()
             .size(32.dp)
             .clip(CircleShape)
             .background(colour)
@@ -197,6 +202,7 @@ fun LightSheet(device: HomeyDevice, onLight: (Map<String, Any>) -> Unit, onDismi
                 SliderLabel("Colour")
                 Slider(
                     state = hueSlider,
+                    modifier = Modifier.semantics { contentDescription = "${device.name} colour" },
                     onValueChange = {
                         hueSlider.value = it
                         hue = it / 360
@@ -209,6 +215,7 @@ fun LightSheet(device: HomeyDevice, onLight: (Map<String, Any>) -> Unit, onDismi
                 SliderLabel("Strength")
                 Slider(
                     state = saturationSlider,
+                    modifier = Modifier.semantics { contentDescription = "${device.name} colour strength" },
                     onValueChange = {
                         saturationSlider.value = it
                         saturation = it / 100
@@ -223,6 +230,7 @@ fun LightSheet(device: HomeyDevice, onLight: (Map<String, Any>) -> Unit, onDismi
                 SliderLabel("Cool to warm")
                 Slider(
                     state = temperatureSlider,
+                    modifier = Modifier.semantics { contentDescription = "${device.name} cool to warm" },
                     onValueChange = {
                         temperatureSlider.value = it
                         temperature = it / 100

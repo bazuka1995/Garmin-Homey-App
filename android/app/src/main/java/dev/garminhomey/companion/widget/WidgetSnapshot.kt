@@ -269,6 +269,36 @@ fun WidgetRow.settledAfter(action: WidgetAction): WidgetRow {
     return moving.copy(status = text)
 }
 
+/**
+ * How a row is once a tap on it reached Homey: [fresh] (Homey's answer), or
+ * where it went when Homey couldn't be asked. A blind may still report its old
+ * position at first ([had]); that would stay on the widget until the next
+ * refresh, so then too it's where the blind went.
+ */
+fun rowAfterSend(before: WidgetRow, action: WidgetAction, had: WidgetRow, fresh: WidgetRow?): WidgetRow = when {
+    fresh == null -> before.settledAfter(action)
+    action != WidgetAction.TOGGLE && fresh.status == had.status && !fresh.isAtEnd(action) -> fresh.settledAfter(action)
+    else -> fresh
+}
+
+/** The blind is where Open or Close takes it. */
+internal fun WidgetRow.isAtEnd(action: WidgetAction): Boolean =
+    status in if (action == WidgetAction.OPEN) setOf("Open", "100% open") else setOf("Closed", "0% open")
+
+/**
+ * The rows once a refresh lands. [fresh] is what Homey said, [before] the rows
+ * when it was asked and [now] those of this moment. A row that changed in the
+ * meantime, or had a tap on its way ([busy]), is newer than Homey's answer and
+ * stays as it is; one that's gone stays gone, and one that's new stays.
+ */
+fun refreshedRows(fresh: List<WidgetRow>, before: List<WidgetRow>, now: List<WidgetRow>, busy: Set<String>): List<WidgetRow> {
+    val old = before.associateBy { it.id }
+    val current = now.associateBy { it.id }
+    val ids = fresh.mapTo(HashSet()) { it.id }
+    return fresh.mapNotNull { if (it.id !in busy && current[it.id] == old[it.id]) it else current[it.id] } +
+        now.filter { it.id !in ids && it.id !in old }
+}
+
 fun WidgetSnapshot.withRow(row: WidgetRow): WidgetSnapshot =
     copy(rows = rows.map { if (it.id == row.id) row else it })
 

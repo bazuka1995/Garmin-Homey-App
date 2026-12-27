@@ -603,7 +603,6 @@ private fun DeviceCard(
                     ColourButton(
                         lightColour,
                         onClick = { colourSheet = true },
-                        modifier = Modifier.padding(horizontal = 4.dp),
                         label = "${device.name} colour",
                     )
                 }

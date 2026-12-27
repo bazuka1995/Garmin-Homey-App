@@ -202,6 +202,8 @@ The simulator opens on the glance. Click the watch's top-right (START) button, o
 | Homey offline | Homey is switched off or has no internet, so Homey's cloud address can't reach it. Check that Homey is on and online in the Homey app. |
 | Connection problem | Bluetooth or network trouble between the watch and the phone. Wait a moment and try again; if it keeps happening, restart Garmin Connect on the phone. |
 | Not found | Homey doesn't know that device any more (deleted or re-paired). Star it again in the phone app and send. |
+| Homey is offline (phone) | The cloud address answered but couldn't reach Homey, and neither did the home address. Check that Homey is on and has internet. |
+| Homey didn't confirm the Flow (phone) | The connection dropped after the Flow was sent. It isn't sent again by itself, as it could run twice. Check whether it ran first. |
 | Homey error and a number | Anything else Homey answered with. Try again; if it stays, note the number. |
 | Too many devices | Homey's device list is too big for the watch. Star the devices you want in the phone app and send again. |
 | List titled "Saved" | Homey couldn't be reached, so the watch shows the last list it loaded. The short message tells you why. |

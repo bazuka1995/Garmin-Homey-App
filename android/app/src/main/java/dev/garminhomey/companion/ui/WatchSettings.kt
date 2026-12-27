@@ -30,6 +30,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +79,8 @@ data class WatchExtras(
     /** Temperature sensors and thermostats, for "A temperature". */
     val tempOptions: List<GlanceOption>,
     val onFace: (show: String, id: String) -> Unit,
+    /** Asks Homey for its users again; null when it said no, as asking again won't help. */
+    val onRetryUsers: (() -> Unit)? = null,
 )
 
 /**
@@ -240,6 +243,9 @@ private fun WhoAreYou(extras: WatchExtras, prompt: Boolean, onPrompted: () -> Un
                 color = colors.error,
                 modifier = Modifier.padding(start = 60.dp, top = 4.dp),
             )
+            extras.onRetryUsers?.let { retry ->
+                TextButton(onClick = retry, enabled = !extras.usersLoading, modifier = Modifier.padding(start = 48.dp)) { Text("Try again") }
+            }
         }
     }
 }

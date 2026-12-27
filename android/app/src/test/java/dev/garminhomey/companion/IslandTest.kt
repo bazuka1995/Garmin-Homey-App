@@ -167,6 +167,20 @@ class IslandTest {
     }
 
     @Test
+    fun twoTapsThatBothFailGoBackToWhatHomeyHas() = runBlocking {
+        val homey = Pretend(lamp)
+        homey.loaded()
+        homey.failSend = "Offline"
+        homey.failLoad = "Offline"
+        homey.holdSend = CompletableDeferred()
+        repeat(2) { homey.controls.tap("l1", WidgetAction.TOGGLE) }
+        homey.holdSend!!.complete(Unit)
+        homey.until { it.error != null }
+        // Still off: the second tap was made on a row that already said "on".
+        assertFalse(homey.row("l1").on)
+    }
+
+    @Test
     fun quickTapsGoInOrderAndTheLastOneWins() = runBlocking {
         val homey = Pretend(lamp)
         homey.loaded()

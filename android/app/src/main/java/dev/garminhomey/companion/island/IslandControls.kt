@@ -7,6 +7,7 @@ import dev.garminhomey.companion.widget.RowClimate
 import dev.garminhomey.companion.widget.WidgetAction
 import dev.garminhomey.companion.widget.WidgetRow
 import dev.garminhomey.companion.widget.afterAction
+import dev.garminhomey.companion.widget.isAtEnd
 import dev.garminhomey.companion.widget.settledAfter
 import dev.garminhomey.companion.widget.widgetCommand
 import dev.garminhomey.companion.widget.widgetRows
@@ -62,8 +63,8 @@ class IslandControls(
     private var generation = 0
     /** Goes up with another Homey: changes made for the old one mustn't go to it. */
     private var homeyNumber = 0
-    /** Per thermostat with changes that aren't finished: how Homey has it, as far as known. */
-    private val climates = mutableMapOf<String, WidgetRow>()
+    /** Per row with changes that aren't finished: how Homey has it, as far as known. */
+    private val homeyHas = mutableMapOf<String, WidgetRow>()
     /** Per thermostat: the last − or +, which sends the target for those before it. */
     private val nudges = mutableMapOf<String, Int>()
     /** Per thermostat: why one of its unfinished changes failed. */
@@ -138,6 +139,8 @@ class IslandControls(
             value = widgetCommand(before, action) ?: return
             number = (versions[id] ?: 0) + 1
             versions[id] = number
+            // The row itself may already show an earlier tap that's still on its way.
+            if ((busy[id] ?: 0) == 0) homeyHas[id] = before
             busy[id] = (busy[id] ?: 0) + 1
             queue = queues.getOrPut(id) { Mutex() }
             show(changes.value.copy(error = null), listOf(before.afterAction(action)), merge = true)
@@ -145,11 +148,15 @@ class IslandControls(
         // Undispatched: it joins the queue before the next tap can.
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val failure = queue.withLock { sendTo(before.targets, before.capability, value) }
+                val failure = queue.withLock {
+                    sendTo(before.targets, before.capability, value).also {
+                        if (it == null) synchronized(lock) { homeyHas[id] = before.settledAfter(action) }
+                    }
+                }
                 when {
                     failure != null -> {
                         val error = "Couldn't change ${before.name}: ${failure.message ?: "no answer"}"
-                        finish(number, readRow(id) ?: before, error)
+                        finish(number, readRow(id) ?: synchronized(lock) { homeyHas[id] } ?: before, error)
                     }
                     action == WidgetAction.TOGGLE -> finish(number, readRow(id) ?: before.settledAfter(action))
                     else -> followBlind(number, before, action)
@@ -196,7 +203,7 @@ class IslandControls(
         val before = changes.value.rows.first { it.id == id }
         val homey = homeyNumber
         if ((busy[id] ?: 0) == 0) {
-            climates[id] = before
+            homeyHas[id] = before
             climateErrors.remove(id)
         }
         versions[id] = (versions[id] ?: 0) + 1
@@ -214,7 +221,7 @@ class IslandControls(
                     synchronized(lock) {
                         if (homey != homeyNumber) return@synchronized
                         if (failure != null) climateErrors[id] = failure.message ?: "no answer"
-                        else climates[id]?.let { climates[id] = it.withClimate(change(it.climate!!)) }
+                        else homeyHas[id]?.let { homeyHas[id] = it.withClimate(change(it.climate!!)) }
                     }
                     if (failure == null) delay(climateRead)
                 }
@@ -234,7 +241,7 @@ class IslandControls(
             val known: WidgetRow
             val error: String?
             synchronized(lock) {
-                known = climates[id] ?: before
+                known = homeyHas[id] ?: before
                 error = climateErrors[id]?.let { "Couldn't change ${before.name}: $it" }
             }
             finish(number, readRow(id) ?: known, error)
@@ -258,14 +265,13 @@ class IslandControls(
 
     /** "Opening…" stays until the blind reports something new, or it's clear that it won't. */
     private suspend fun followBlind(number: Int, before: WidgetRow, action: WidgetAction) {
-        val ends = if (action == WidgetAction.OPEN) setOf("Open", "100% open") else setOf("Closed", "0% open")
         var seen: WidgetRow? = null
         for (wait in blindReads) {
             delay(wait)
             if (!isNewest(before.id, number)) return
             val row = readRow(before.id) ?: continue
             seen = row
-            if (row.status in ends) break
+            if (row.isAtEnd(action)) break
             if (row.status != before.status) finish(number, row)
         }
         finish(number, seen ?: before.settledAfter(action))

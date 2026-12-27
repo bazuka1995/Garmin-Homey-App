@@ -3,6 +3,8 @@ package dev.garminhomey.companion.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.garminhomey.companion.GarminLink
 import dev.garminhomey.companion.Settings
@@ -69,7 +72,8 @@ fun WatchDialog(
         confirmButton = { TextButton(onClick = close) { Text("Close") } },
         title = { Text("Send to watch") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // Scrolls: with big text, two notes or a second watch it's higher than the screen.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 val devicesText = if (starredCount == 0 && groupCount == 0) "no starred devices, so the watch shows them all."
                 else "your ${starredText(starredCount, groupCount)}."
                 val flowsText = if (flowCount == 0) ""

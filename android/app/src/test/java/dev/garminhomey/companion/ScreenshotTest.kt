@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import dev.garminhomey.companion.ui.GlanceGroup
 import dev.garminhomey.companion.ui.BatteriesScreen
 import dev.garminhomey.companion.ui.PresenceState
+import dev.garminhomey.companion.ui.WatchDialog
 import dev.garminhomey.companion.ui.WatchExtras
 import dev.garminhomey.companion.ui.WatchExtrasGroup
 import dev.garminhomey.companion.ui.temperatureOptions
@@ -56,6 +57,8 @@ import dev.garminhomey.companion.ui.sortRooms
 import dev.garminhomey.companion.ui.Tab
 import dev.garminhomey.companion.ui.TwoPaneFrame
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -71,6 +74,7 @@ import androidx.compose.ui.test.performClick
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -223,6 +227,30 @@ class ScreenshotTest {
                 HomeyFrame(Tab.CONTROLS, {}, {}) {
                     Devices(sampleDevices, configured = true, keyProblem = true, groups = sampleGroups, presence = PresenceState(true, onChange = {}))
                 }
+            }
+        }
+    }
+
+    /** Android's largest text on the folded screen: nothing may be cut off or pushed away. */
+    @Test
+    fun bigText() {
+        RuntimeEnvironment.setFontScale(2f)
+        captureRoboImage("build/outputs/roborazzi/devices-big-text.png") {
+            HomeyTheme(useSystemColours = false) {
+                HomeyFrame(Tab.CONTROLS, {}, {}) {
+                    Devices(sampleDevices, configured = true, groups = sampleGroups, presence = PresenceState(true, onChange = {}))
+                }
+            }
+        }
+    }
+
+    /** The dark theme. */
+    @Test
+    @Config(qualifiers = "w400dp-h2400dp-night-xxhdpi")
+    fun dark() {
+        captureRoboImage("build/outputs/roborazzi/devices-dark.png") {
+            HomeyTheme(useSystemColours = false) {
+                HomeyFrame(Tab.CONTROLS, {}, {}) { Devices(sampleDevices, configured = true, keyProblem = true, groups = sampleGroups) }
             }
         }
     }
@@ -526,6 +554,49 @@ class LightSheetScreenshotTest {
         }
         compose.waitForIdle()
         captureScreenRoboImage("build/outputs/roborazzi/light-sheet.png")
+        // TalkBack says which slider it's on, not just a percentage.
+        listOf("colour", "colour strength", "cool to warm").forEach { compose.onNodeWithContentDescription("Hue bulb $it").assertExists() }
+    }
+
+    /** "Send to watch" with big text and both notes: it scrolls, so the button stays on screen. */
+    @OptIn(ExperimentalRoborazziApi::class)
+    @Test
+    fun sendToWatchBigText() {
+        RuntimeEnvironment.setFontScale(2f)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        compose.setContent {
+            HomeyTheme(useSystemColours = false) {
+                WatchDialog(
+                    GarminLink(context), Settings(context), starredCount = 6, flowCount = 2, groupCount = 1,
+                    warnNote = USERS_FORBIDDEN, presenceNote = USERS_FORBIDDEN, onDismiss = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/watch-dialog-big-text.png")
+        compose.onAllNodes(hasScrollAction()).onFirst().assertExists()
+    }
+
+    /** The users didn't load: "Who are you?" offers to ask again, but not when the key isn't allowed to. */
+    @Test
+    fun usersCanBeAskedForAgain() {
+        var asked = 0
+        var retry by mutableStateOf<(() -> Unit)?>({ asked++ })
+        compose.setContent {
+            HomeyTheme(useSystemColours = false) {
+                WatchExtrasGroup(
+                    WatchExtras(
+                        me = "", users = emptyList(), usersLoading = false, usersError = "Homey didn't answer", warnNeedsMe = true, onMe = {},
+                        buzz = true, onBuzz = {}, presence = true, onPresence = {}, faceShow = FACE_BATTERY, faceId = "",
+                        deviceOptions = emptyList(), tempOptions = emptyList(), onFace = { _, _ -> }, onRetryUsers = retry,
+                    ),
+                )
+            }
+        }
+        compose.onNodeWithText("Try again").performClick()
+        assertEquals(1, asked)
+        retry = null
+        compose.onNodeWithText("Try again").assertDoesNotExist()
     }
 }
 
@@ -624,6 +695,21 @@ class SortingScreenshotTest {
         compose.onNodeWithText("Living room").performClick()
         compose.onNodeWithText("Window blind").assertExists()
         compose.onNodeWithText("Other").assertExists()
+    }
+
+    /** Android's largest text: the watch button stays on the screen, and the tabs keep their names for TalkBack. */
+    @Test
+    @Config(qualifiers = "w400dp-h860dp-xxhdpi")
+    fun bigTextKeepsThePillOnScreen() {
+        RuntimeEnvironment.setFontScale(2f)
+        compose.setContent {
+            HomeyTheme(useSystemColours = false) { HomeyFrame(Tab.CONTROLS, {}, {}) {} }
+        }
+        val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val button = compose.onNodeWithContentDescription("Send to watch").fetchSemanticsNode()
+        // Its place and size as laid out: boundsInRoot would already be cut off at the edge.
+        assertTrue(button.positionInRoot.x + button.size.width <= screen.right)
+        compose.onNodeWithContentDescription("Controls").assertExists()
     }
 
     /** TalkBack's "Move up" / "Move down" sit on nodes it focuses: the row's text and its handle. */

@@ -134,31 +134,35 @@ fun HomeyBottomBar(
     modifier: Modifier = Modifier,
     tabs: List<Tab> = Tab.entries,
 ) {
-    HorizontalFloatingToolbar(
-        expanded = true,
-        modifier = modifier,
-        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
-        floatingActionButton = {
-            FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = onSendToWatch) {
-                Icon(Icons.Rounded.Watch, contentDescription = "Send to watch")
-            }
-        },
-    ) {
-        // A fixed width, room for every icon plus the longest label, so the pill
-        // never changes size (and, being centred, never shifts) when the tab changes.
-        val measurer = rememberTextMeasurer()
-        val labelStyle = MaterialTheme.typography.labelLarge
-        val density = LocalDensity.current
-        val widestLabel = with(density) {
-            tabs.maxOf { measurer.measure(it.label, labelStyle, maxLines = 1).size.width }.toDp()
-        }
-        val rowWidth = TabItemWidth * tabs.size + TabSpacing * (tabs.size - 1) + LabelGap + widestLabel + 2.dp
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(TabSpacing, Alignment.CenterHorizontally),
-            modifier = Modifier.width(rowWidth),
+    // Room for every icon plus the longest label, so the pill never changes
+    // size (and, being centred, never shifts) when the tab changes.
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val widestLabel = with(LocalDensity.current) {
+        tabs.maxOf { measurer.measure(it.label, labelStyle, maxLines = 1).size.width }.toDp()
+    }
+    val iconsWidth = TabItemWidth * tabs.size + TabSpacing * (tabs.size - 1)
+    val labelledWidth = iconsWidth + LabelGap + widestLabel + 2.dp
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        // With big text or on a narrow screen the pill and the watch button would
+        // run off both sides: only icons then.
+        val labels = labelledWidth + AroundTabs <= maxWidth
+        HorizontalFloatingToolbar(
+            expanded = true,
+            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+            floatingActionButton = {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = onSendToWatch) {
+                    Icon(Icons.Rounded.Watch, contentDescription = "Send to watch")
+                }
+            },
         ) {
-            tabs.forEach { tab ->
-                TabItem(tab, selected = tab == selected, onClick = { onSelect(tab) })
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(TabSpacing, Alignment.CenterHorizontally),
+                modifier = Modifier.width(if (labels) labelledWidth else iconsWidth),
+            ) {
+                tabs.forEach { tab ->
+                    TabItem(tab, selected = tab == selected, label = labels, onClick = { onSelect(tab) })
+                }
             }
         }
     }
@@ -168,9 +172,11 @@ fun HomeyBottomBar(
 private val TabItemWidth = 52.dp
 private val TabSpacing = 4.dp
 private val LabelGap = 8.dp
+/** What the pill adds beside its tabs: its own padding, the gap and the watch button. */
+private val AroundTabs = 80.dp
 
 @Composable
-private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
+private fun TabItem(tab: Tab, selected: Boolean, label: Boolean, onClick: () -> Unit) {
     // The same smooth curve for the label growing and shrinking (no spring
     // overshoot), so the old and new labels trade width in step.
     val spatial = tween<IntSize>(durationMillis = 250, easing = FastOutSlowInEasing)
@@ -197,9 +203,9 @@ private fun TabItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 14.dp),
         ) {
-            Icon(tab.icon, contentDescription = if (selected) null else tab.label, modifier = Modifier.size(24.dp))
+            Icon(tab.icon, contentDescription = if (selected && label) null else tab.label, modifier = Modifier.size(24.dp))
             AnimatedVisibility(
-                visible = selected,
+                visible = selected && label,
                 enter = fadeIn() + expandHorizontally(spatial),
                 exit = fadeOut() + shrinkHorizontally(spatial),
             ) {

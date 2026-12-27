@@ -111,9 +111,7 @@ fun ThermostatCard(
         if (wanted != currentTarget) onClimate("target_temperature", wanted)
     }
     val shown = targetSend.pending ?: climate.target
-    fun nudge(steps: Int) {
-        targetSend.offer(nextTarget(shown, climate.measured, climate.min, climate.max, climate.step, steps))
-    }
+    fun next(steps: Int) = nextTarget(shown, climate.measured, climate.min, climate.max, climate.step, steps)
 
     Card(
         shape = groupShape(index, count),
@@ -161,14 +159,14 @@ fun ThermostatCard(
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp, end = 8.dp),
             ) {
-                FilledTonalIconButton(onClick = { nudge(-1) }, modifier = Modifier.size(52.dp)) {
+                FilledTonalIconButton(onClick = { targetSend.offer(next(-1)) }, enabled = next(-1) != shown, modifier = Modifier.size(52.dp)) {
                     Icon(Icons.Rounded.Remove, contentDescription = "Cooler")
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(min = 132.dp)) {
                     Text(formatTemperature(shown, climate.step), style = MaterialTheme.typography.displayMedium)
                     Text("Target", style = MaterialTheme.typography.labelMedium, color = LocalContentColor.current.copy(alpha = 0.75f))
                 }
-                FilledTonalIconButton(onClick = { nudge(1) }, modifier = Modifier.size(52.dp)) {
+                FilledTonalIconButton(onClick = { targetSend.offer(next(1)) }, enabled = next(1) != shown, modifier = Modifier.size(52.dp)) {
                     Icon(Icons.Rounded.Add, contentDescription = "Warmer")
                 }
             }

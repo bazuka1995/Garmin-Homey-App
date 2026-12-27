@@ -103,7 +103,8 @@ function testThermostat(logger as Test.Logger) as Boolean {
         && "fan_speed".equals((c[Devices.C_FAN] as Array)[Devices.E_CAP])
         && "High".equals(Devices.enumTitle(c[Devices.C_FAN]))
         && "22° · Cool".equals(label)
-        && "21.5°".equals(Devices.temperature(21.5, 0.5));
+        && "21.5°".equals(Devices.temperature(21.5, 0.5))
+        && "-5°".equals(Devices.temperature(-5.0, 0.1));
 }
 
 (:test)

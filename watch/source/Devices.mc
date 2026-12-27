@@ -307,7 +307,7 @@ module Devices {
             return "--";
         }
         if (step >= 1 || value.toFloat() == value.toNumber().toFloat()) {
-            return (value + 0.5).toNumber() + "°";
+            return (value < 0 ? value - 0.5 : value + 0.5).toNumber() + "°";
         }
         return value.format("%.1f") + "°";
     }

@@ -1,17 +1,22 @@
 package dev.garminhomey.companion
 
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.garminhomey.companion.ui.formatTemperature
 import dev.garminhomey.companion.ui.glanceOptions
 import dev.garminhomey.companion.ui.glanceStatus
 import dev.garminhomey.companion.ui.groupGlanceStatus
+import dev.garminhomey.companion.ui.sortItems
 import dev.garminhomey.companion.widget.WidgetAction
 import dev.garminhomey.companion.widget.WidgetIcon
 import dev.garminhomey.companion.widget.WidgetKind
 import dev.garminhomey.companion.widget.WidgetRow
+import dev.garminhomey.companion.widget.WidgetStore
 import dev.garminhomey.companion.widget.settledAfter
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -53,6 +58,8 @@ class ReviewFixesTest {
             assertEquals("21.5°", formatTemperature(21.5, 0.5))
             assertEquals("22°", formatTemperature(21.5, 1.0))
             assertEquals("--", formatTemperature(null, 0.5))
+            assertEquals("-5°", formatTemperature(-5.0, 0.1))
+            assertEquals("-5.5°", formatTemperature(-5.5, 0.1))
         } finally {
             Locale.setDefault(before)
         }
@@ -125,6 +132,40 @@ class ReviewFixesTest {
             assertEquals(NOT_HOMEY, e.message)
             assertEquals(NOT_JSON, e.code)
         }
+    }
+
+    @Test
+    fun twoFailedWidgetTapsGoBackToWhatHomeyHas() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val lamp = WidgetRow("l", "Lamp", WidgetKind.SWITCH, WidgetIcon.LIGHT, "Off", capability = "onoff", targets = listOf("l"))
+        WidgetStore.update(context) { it.copy(rows = listOf(lamp)) }
+        val (first, one) = WidgetStore.tap(context, "l", WidgetAction.TOGGLE)!!
+        val (second, two) = WidgetStore.tap(context, "l", WidgetAction.TOGGLE)!!
+        assertTrue(second.on)
+        // The first fails: the second is still on its way, so nothing changes yet.
+        assertNull(WidgetStore.tapDone(context, one, first, WidgetAction.TOGGLE, null, "Offline"))
+        assertFalse(WidgetStore.current(context).rows.single().on)
+        assertEquals(lamp, WidgetStore.tapDone(context, two, second, WidgetAction.TOGGLE, null, "Offline"))
+        assertEquals(lamp, WidgetStore.current(context).rows.single())
+        // The first arrives and the second doesn't: on.
+        val (third, three) = WidgetStore.tap(context, "l", WidgetAction.TOGGLE)!!
+        val (fourth, four) = WidgetStore.tap(context, "l", WidgetAction.TOGGLE)!!
+        WidgetStore.tapDone(context, three, third, WidgetAction.TOGGLE, null, null)
+        WidgetStore.tapDone(context, four, fourth, WidgetAction.TOGGLE, null, "Offline")
+        assertTrue(WidgetStore.current(context).rows.single().on)
+        assertEquals("Offline", WidgetStore.current(context).error)
+    }
+
+    @Test
+    fun sortingSaysWhichDevicesHomeyNoLongerHas() {
+        val lamp = HomeyDevice("a", "Lamp", "", Kind.TOGGLE, "onoff", true)
+        val order = listOf("a", "b", "c")
+        // Not known yet, then "b" still starting up and "c" removed.
+        assertEquals(listOf("Device", "Device", "Device"), sortItems(order, listOf(lamp), emptyList(), emptyList()).map { it.label })
+        assertEquals(
+            listOf("Device", "Device", "Not in Homey any more"),
+            sortItems(order, listOf(lamp), emptyList(), emptyList(), existing = setOf("a", "b")).map { it.label },
+        )
     }
 
     @Test

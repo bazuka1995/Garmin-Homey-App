@@ -22,12 +22,43 @@ object WidgetStore {
     private const val SNAPSHOT = "snapshot"
     /** Per row, the number of its newest tap: an older tap's undo mustn't hide a newer one. */
     private const val TAPS = "taps"
+    /** A tap that hasn't ended after this long is taken as lost. */
+    private const val TAP_LOST_MS = 2 * 60 * 1000L
 
     private val lock = Mutex()
     private val state = MutableStateFlow<WidgetSnapshot?>(null)
 
     /** The snapshot as it changes; null until first read. */
     val changes: StateFlow<WidgetSnapshot?> = state.asStateFlow()
+
+    /**
+     * Per row with a tap on its way: how Homey has it as far as known, which is
+     * what a failed tap goes back to (the row itself already shows the tap), and
+     * when the last tap was made. Lost when the app is stopped; then a failed
+     * tap goes back to the row it was made on.
+     */
+    private class OnItsWay(var row: WidgetRow, var at: Long)
+    private val onTheirWay = mutableMapOf<String, OnItsWay>()
+
+    /** The rows, and which have a tap on its way, just before Homey is asked for a refresh; for [refreshed]. */
+    class Before internal constructor(internal val rows: List<WidgetRow>, internal val busy: Set<String>)
+
+    suspend fun beforeRefresh(context: Context): Before = lock.withLock {
+        // A tap that never ended (the phone stopped it) mustn't hold its row forever.
+        val now = System.currentTimeMillis()
+        onTheirWay.entries.removeAll { now - it.value.at > TAP_LOST_MS }
+        Before(read(context).rows, onTheirWay.keys.toSet())
+    }
+
+    /** Homey's answer to a refresh: [rows], except where something newer happened since [before]. */
+    suspend fun refreshed(context: Context, before: Before, rows: List<WidgetRow>) {
+        update(context) {
+            it.copy(
+                rows = refreshedRows(rows, before.rows, it.rows, before.busy),
+                updatedAt = System.currentTimeMillis(), error = null, refreshingSince = 0,
+            )
+        }
+    }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -71,6 +102,8 @@ object WidgetStore {
             val taps = taps(context)
             val number = (taps.optLong(rowId) + 1)
             prefs(context).edit().putString(TAPS, taps.put(rowId, number).toString()).apply()
+            val now = System.currentTimeMillis()
+            onTheirWay.getOrPut(rowId) { OnItsWay(row, now) }.at = now
             save(context, withSettings(context, snapshot.withRow(row.afterAction(action)).copy(error = null)))
             row to number
         }
@@ -79,20 +112,29 @@ object WidgetStore {
     }
 
     /**
-     * After a tap was sent: shows [row] (Homey's answer, or the row as it was
-     * before when Homey couldn't be asked) and [error], unless a newer tap on
-     * the row is on its way.
+     * After a tap was sent ([before] is the row it was made on): shows how the
+     * row is now and [error] (null when it worked), unless a newer tap on the
+     * row is on its way. [fresh] is Homey's answer; when Homey couldn't be asked
+     * it's null, and a failed tap goes back to how Homey had the row. Returns
+     * the row shown, or null when a newer tap goes first.
      */
-    suspend fun tapDone(context: Context, number: Long, row: WidgetRow?, error: String?) {
-        val changed = lock.withLock {
-            val id = row?.id ?: return@withLock false
-            if (taps(context).optLong(id) != number) return@withLock false
+    suspend fun tapDone(context: Context, number: Long, before: WidgetRow, action: WidgetAction, fresh: WidgetRow?, error: String?): WidgetRow? {
+        val shown = lock.withLock {
+            val id = before.id
+            val had = onTheirWay[id]?.row ?: before
+            val row = if (error == null) rowAfterSend(before, action, had, fresh) else fresh ?: had
+            if (taps(context).optLong(id) != number) {
+                onTheirWay[id]?.row = row
+                return@withLock null
+            }
+            onTheirWay.remove(id)
             val snapshot = read(context)
             val rows = if (snapshot.rows.any { it.id == id }) snapshot.withRow(row) else snapshot
             save(context, withSettings(context, rows.copy(error = error)))
-            true
+            row
         }
-        if (changed) redraw(context)
+        if (shown != null) redraw(context)
+        return shown
     }
 
     private fun taps(context: Context): JSONObject = try {

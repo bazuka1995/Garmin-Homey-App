@@ -46,6 +46,9 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
     /** Homey's whole device list has loaded at least once (the Batteries screen says when not). */
     var devicesComplete by mutableStateOf(false)
         private set
+    /** Every device ID in Homey's last whole list, even ones the app can't show; null until it has loaded. */
+    var homeyIds by mutableStateOf<Set<String>?>(null)
+        private set
     /** The last device load got the rooms too; when not, the saved rooms are kept. */
     private var zonesLoaded = false
     /** Short message for a snackbar, e.g. an error. Cleared once shown. */
@@ -117,6 +120,7 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
                 val loaded = result.devices.withValues(changesSince(startedAt, result.devices))
                 devices = loaded
                 devicesComplete = true
+                homeyIds = result.existing.ifEmpty { null }
                 zonesLoaded = result.zonesLoaded
                 // Every device loaded: members Homey no longer lists leave their groups.
                 // Their types follow their members' capabilities, which can change.
@@ -151,9 +155,12 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
             // nothing may send the old IDs with the new key (the widget included).
             devices = emptyList()
             devicesComplete = false
+            homeyIds = null
             zonesLoaded = false
             sending.clear()
             confirmed.clear()
+            readBacks.values.forEach { it.cancel() }
+            readBacks.clear()
         }
         // The widget shows "Open Homey to set up" until there's an address and key.
         syncWidget(reset = otherHomey)
@@ -168,11 +175,7 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         usersForbidden = false
         usersLoading = false
         // Nor whether you're home: refresh() asks again.
-        presenceJob?.cancel()
-        presenceTicket++
-        presenceLoading = false
-        meHome = null
-        meHomeError = null
+        forgetPresence()
         refresh()
         // Another Homey or key may have other users: check the saved "Who are you?"
         // now, even if devices don't load.
@@ -322,11 +325,7 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         meUser = id
         settings.meUser = id
         // Someone else: whether they're home is another question.
-        presenceJob?.cancel()
-        presenceTicket++
-        presenceLoading = false
-        meHome = null
-        meHomeError = null
+        forgetPresence()
         loadPresence()
     }
 
@@ -383,6 +382,22 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
     /** The home/away value being sent to Homey, or null when nothing is on its way. */
     private var presenceSending: Boolean? = null
     private var presenceCount = 0
+    /** While a change is on its way: what Homey is known to have, to go back to if it fails. */
+    private var presenceHas: Boolean? = null
+    /** One at a time, in order, so a quick second tap can't reach Homey first. */
+    private val presenceLock = Mutex()
+
+    /** Someone else, or another Homey: what's on its way says nothing about them. */
+    private fun forgetPresence() {
+        presenceJob?.cancel()
+        presenceTicket++
+        presenceLoading = false
+        presenceCount++
+        presenceSending = null
+        presenceHas = null
+        meHome = null
+        meHomeError = null
+    }
 
     /** Asks Homey whether you're home, for the card on Controls. */
     fun loadPresence() {
@@ -396,6 +411,7 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
                 val home = api.present(me)
                 if (ticket != presenceTicket || me != meUser) return@launch
                 // A change on its way wins over what Homey had a moment ago.
+                presenceHas = home
                 meHome = presenceSending ?: home
                 meHomeError = null
             } catch (e: CancellationException) {
@@ -415,12 +431,12 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Tells Homey you're home or away. Shown straight away; if Homey refuses,
-     * goes back to what it showed before, unless a newer change is on its way.
+     * goes back to what Homey has, unless a newer change is on its way.
      */
     fun setPresent(present: Boolean) {
         val me = meUser
         if (me.isBlank()) return
-        val before = meHome
+        if (presenceSending == null) presenceHas = meHome
         val send = ++presenceCount
         presenceSending = present
         // An answer asked for before this change is out of date: drop it.
@@ -430,15 +446,23 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         meHome = present
         meHomeError = null
         viewModelScope.launch {
-            try {
-                api.setPresent(me, present)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (send == presenceCount && me == meUser) meHome = before
-                message = e.message ?: "Couldn't tell Homey"
-            } finally {
-                if (send == presenceCount) presenceSending = null
+            presenceLock.withLock {
+                if (send != presenceCount) return@withLock // a newer tap is waiting: it sends instead
+                try {
+                    api.setPresent(me, present)
+                    if (me == meUser) presenceHas = present
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (send == presenceCount) meHome = presenceHas
+                    message = e.message ?: "Couldn't tell Homey"
+                } finally {
+                    if (send == presenceCount) {
+                        presenceSending = null
+                        // A refresh asked while this was on its way may bring the old answer: ask again.
+                        if (presenceLoading) loadPresence()
+                    }
+                }
             }
         }
     }
@@ -529,7 +553,8 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
                 message = e.message ?: "Couldn't start ${flow.name}"
                 if (latestRun[flow.id] == run) startedFlows = startedFlows - flow.id
             } finally {
-                runningFlows = runningFlows - flow.id
+                // Not a newer run's, started while this one still showed its check mark.
+                if (latestRun[flow.id] == run) runningFlows = runningFlows - flow.id
             }
         }
     }
@@ -663,12 +688,44 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         sending.forEach { (key, entry) -> byId[key.first]?.let { entry.homeyHas = it.climateOrValue(key.second) } }
         return confirmed.mapValues { it.value.value } + sending.mapValues { it.value.value }
     }
+
+    /** Per device, a [readBack] that's waiting or under way. */
+    private val readBacks = mutableMapOf<String, Job>()
+
+    /**
+     * A moment after a change, asks Homey how a dimmable light or a thermostat
+     * is now, like the watch does: dimming can switch a light on, and a mode or
+     * fan speed can follow the power. Not blinds: they're still moving then.
+     * Quiet when it fails, and dropped when anything newer happens.
+     */
+    private fun readBack(id: String) {
+        val device = devices.firstOrNull { it.id == id } ?: return
+        if (!device.dimmable && device.kind != Kind.THERMOSTAT) return
+        readBacks.remove(id)?.cancel()
+        readBacks[id] = viewModelScope.launch {
+            delay(READ_BACK_MS)
+            val ticket = devicesTicket
+            val fresh = try {
+                api.someDevices(listOf(id)).firstOrNull()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            if (ticket != devicesTicket) return@launch
+            // It comes without its room.
+            showDevice(id) { fresh.copy(zone = it.zone) }
+        }
+    }
+
     /** One at a time per device, in order, so an older value can't land after a newer one. */
     private val deviceLocks = mutableMapOf<String, Mutex>()
 
     /** [failText] replaces Homey's error in the snackbar, e.g. to name a group's member. */
     private fun changeAll(device: HomeyDevice, values: Map<String, Any>, failText: String? = null) {
         if (values.isEmpty()) return
+        // This change is newer than anything being read now.
+        readBacks.remove(device.id)?.cancel()
         val current = devices.firstOrNull { it.id == device.id }
         val send = ++sendCount
         for ((cap, value) in values) {
@@ -708,6 +765,7 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     message = failText ?: e.message ?: "Couldn't change ${device.name}"
                 }
+                if (sending.keys.none { it.first == device.id }) readBack(device.id)
             }
         }
     }
@@ -724,8 +782,10 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun update(id: String, cap: String, value: Any?) {
-        devices = devices.map { if (it.id == id) it.withValue(cap, value) else it }
+    private fun update(id: String, cap: String, value: Any?) = showDevice(id) { it.withValue(cap, value) }
+
+    private fun showDevice(id: String, change: (HomeyDevice) -> HomeyDevice) {
+        devices = devices.map { if (it.id == id) change(it) else it }
         // The device's row, and the rows of starred groups it's in.
         syncWidget(changed = groups.filter { id in it.memberIds }.map { it.id } + id)
     }
@@ -903,3 +963,6 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
 
 /** Coming back to the app reloads devices if the last load is older than this. */
 private const val STALE_MS = 60_000L
+
+/** After a change, a light or thermostat is asked how it is this much later: what follows from the change takes a moment. */
+private const val READ_BACK_MS = 2_000L

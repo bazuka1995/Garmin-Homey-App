@@ -43,6 +43,12 @@ const val KEY_FORBIDDEN = "Your API key isn't allowed to do this. Check its perm
 /** HTTP 401: the key itself is wrong or deleted. */
 const val KEY_REJECTED = "Homey rejected the API key. Check it in Settings."
 
+/** A Flow was sent off, but Homey's answer never came: it isn't sent again, or it could run twice. */
+const val FLOW_UNSURE = "Homey didn't confirm the Flow. It may have started, so check before trying again."
+
+/** HTTP 502 to 504: the cloud address answered, but it couldn't reach Homey. */
+const val HOMEY_OFFLINE = "Homey is offline. Check that it's on and connected to the internet."
+
 /** An answer that isn't Homey's JSON, e.g. a router's or proxy's page at that address. */
 const val NOT_HOMEY = "That address didn't answer like a Homey. Check Homey's address in Settings."
 
@@ -90,8 +96,8 @@ data class LoadedFlows(
  * Devices that loaded, and the ID of every device Homey listed, even ones the
  * app can't show (no capabilities yet, or only unknown ones). Groups are pruned
  * against [existing], so a device that's still starting up isn't dropped.
+ * [zonesLoaded] is false when the rooms request failed (each device's zone is then "").
  */
-/** [zonesLoaded] is false when the rooms request failed (each device's zone is then ""). */
 data class LoadedDevices(val devices: List<HomeyDevice>, val existing: Set<String>, val zonesLoaded: Boolean = true)
 
 /**
@@ -294,20 +300,29 @@ class HomeyApi(private val settings: Settings) {
         val urls = conn.urls
         val start = settings.preferredBase.coerceIn(0, urls.size - 1)
         var lastError: IOException? = null
+        var offline: HomeyException? = null
         for (i in urls.indices) {
             val index = (start + i) % urls.size
+            var connected = false
             try {
-                val result = send(urls[index] + path, method, conn.key, body)
+                val result = send(urls[index] + path, method, conn.key, body, onConnected = { connected = true })
                 if (index != settings.preferredBase) settings.preferredBase = index
                 return result
             } catch (e: IOException) {
+                // Only a Flow is a POST. Homey may have it already, and a second one would start it again.
+                if (connected && method == "POST") throw HomeyException(FLOW_UNSURE)
                 lastError = e // couldn't reach this address: try the next one
+            } catch (e: HomeyException) {
+                // The cloud answers this way when it can't reach Homey; Homey itself may still answer at home.
+                if (method != "GET" || e.code !in 502..504) throw e
+                offline = e
             }
         }
-        throw HomeyException(unreachableText(lastError))
+        throw offline ?: HomeyException(unreachableText(lastError))
     }
 
-    private fun send(url: String, method: String, key: String, body: String?): String {
+    /** [onConnected] is called once the address answers, before anything is asked. */
+    private fun send(url: String, method: String, key: String, body: String?, onConnected: () -> Unit): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
@@ -318,8 +333,10 @@ class HomeyApi(private val settings: Settings) {
             if (body != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray()) }
             }
+            conn.connect()
+            onConnected()
+            if (body != null) conn.outputStream.use { it.write(body.toByteArray()) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
@@ -329,6 +346,7 @@ class HomeyApi(private val settings: Settings) {
                         401 -> KEY_REJECTED
                         403 -> KEY_FORBIDDEN
                         404 -> "Not found: check Homey's address in Settings"
+                        in 502..504 -> HOMEY_OFFLINE
                         else -> "Homey error $code"
                     },
                     code,
