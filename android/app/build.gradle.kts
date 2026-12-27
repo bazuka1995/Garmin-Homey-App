@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+/** The number of commits, so every release installs over the last; 1 without git or its whole history. */
+val commits = runCatching {
+    fun git(vararg args: String) = providers.exec { commandLine("git", *args); isIgnoreExitValue = true }.standardOutput.asText.get().trim()
+    if (git("rev-parse", "--is-shallow-repository") == "false") git("rev-list", "--count", "HEAD").toInt() else 1
+}.getOrDefault(1)
+
 android {
     namespace = "dev.garminhomey.companion"
     compileSdk = 37
@@ -17,13 +23,23 @@ android {
         // Kept at 35: newer targets need an extra permission to reach
         // devices on the home network, such as Homey.
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = commits
+        versionName = "0.1.$commits"
+    }
+
+    signingConfigs {
+        // GitHub signs the releases with its HOMEY_KEYSTORE secret. Elsewhere it's that computer's debug key.
+        System.getenv("HOMEY_KEYSTORE_FILE")?.let { key ->
+            create("release") {
+                storeFile = file(key); storePassword = "android"; keyAlias = "homey"; keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

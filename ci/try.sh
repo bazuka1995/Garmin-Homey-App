@@ -1,0 +1,20 @@
+#!/bin/bash
+# Installs the release build on an emulator and checks that it opens and stays open. There's no Homey here, so nothing more.
+P=dev.garminhomey.companion
+adb install -r out/HomeyWatch.apk || exit 1
+adb shell settings put global hide_error_dialogs 1
+adb logcat -c
+adb shell input keyevent WAKEUP; adb shell wm dismiss-keyguard
+adb shell am start -W -n $P/.MainActivity
+
+seen=
+for i in $(seq 1 20); do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml 2>/dev/null | grep -q "Homey connection" && { seen=1; break; }
+  sleep 3
+done
+sleep 5
+if adb logcat -d -s AndroidRuntime | grep -A 25 "Process: $P"; then echo "The app crashed"; exit 1; fi
+adb shell pidof $P >/dev/null || { echo "The app isn't running any more"; exit 1; }
+[ -n "$seen" ] || { echo "Settings never showed"; adb logcat -d | grep -iE "garminhomey|ActivityManager" | tail -40; exit 1; }
+echo "All good"

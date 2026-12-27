@@ -63,13 +63,19 @@ Then:
 
 ## Install the phone app
 
+**From GitHub (no computer needed):** on the phone, download [HomeyWatch.apk](https://github.com/bazuka1995/Garmin-Homey-App/releases/latest/download/HomeyWatch.apk) and open it. Android may ask you to allow installs from your browser first. Newer versions install over the top and keep your settings. A copy that came from a computer has to be uninstalled first, which erases its settings.
+
+Then open **Settings** in the app, fill in **Local IP address**, **Homey ID (optional)** and **API key**, and tap **Save and connect**.
+
+**From a computer, with Android Studio:**
+
 1. On the phone: **Settings → About phone** → tap **Build number** 7 times. Then **Settings → System → Developer options** → turn on **USB debugging**.
 2. Plug the phone into the PC. On the phone, tap **Allow** when it asks about USB debugging.
 3. Open Android Studio, choose **Open**, then pick the `android` folder. Wait until the sync at the bottom finishes.
 4. At the top, pick your phone, then press **Run** (the green triangle). The app **Homey Watch** opens on the phone.
 5. In the app, open **Settings**, fill in **Local IP address**, **Homey ID (optional)** and **API key**, and tap **Save and connect**.
 
-If Android says the app must be uninstalled first, the copy on the phone was built on another computer. Uninstall **Homey Watch** on the phone and press **Run** again (the phone app's settings will need typing in again).
+If Android says the app must be uninstalled first, the copy on the phone came from GitHub or another computer. Uninstall **Homey Watch** on the phone and press **Run** again (the phone app's settings will need typing in again).
 
 ## Install the watch app
 
@@ -201,7 +207,7 @@ The simulator opens on the glance. Click the watch's top-right (START) button, o
 | List titled "Saved" | Homey couldn't be reached, so the watch shows the last list it loaded. The short message tells you why. |
 | Blind moves the wrong way | Your blind uses the reverse scale (0% open). Say so and the apps can be flipped. |
 | No Homey card in the Island | Check **Settings › Essentials Island** in the phone app: it says whether Essentials has allowed it. After reinstalling the app, allow it in Essentials again. |
-| Android asks to uninstall first | The phone app was built on another computer. Uninstall **Homey Watch** and install again. |
+| Android asks to uninstall first | The copy on the phone came from GitHub or another computer, so it's signed differently. Uninstall **Homey Watch** and install again. |
 | Build error "invalid device" | The device IDs in `watch/manifest.xml` don't match the SDK. Check the names in `%APPDATA%\Garmin\ConnectIQ\Devices`. |
 
 ## Licence

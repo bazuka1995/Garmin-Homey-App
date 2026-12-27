@@ -44,6 +44,13 @@ API key permissions, as in `Permissions.kt` (`neededPermissions`) and `Permissio
 
 A debug build signed on a different computer can't update the installed phone app: Android asks to uninstall the old one first.
 
+## Releases (phone app only)
+
+- Every push to `main` that touches `android/`, `ci/` or the workflow runs the unit tests, opens the app on an emulator (`ci/try.sh`) and, if both pass, publishes `HomeyWatch.apk` as a GitHub release. The user installs that on the phone, without a laptop.
+- It's the release build, so `run-as` and other debugging over USB don't work with it. The version code is the number of commits, so never rewrite `main`'s history.
+- The signing key is only in the repository's `HOMEY_KEYSTORE` secret and in the file the user was given on 2026-12-27 (a base64 PKCS12 keystore, alias `homey`). Never commit it: this repository is public. Without the secret a push is only tested. The workflow refuses any other key (`KEY_SHA256`). If it's lost, a new key means uninstalling once.
+- A build from a computer has another key: it can't install over a release, or the other way round, without uninstalling (which erases the settings).
+
 ## Setting up a new computer
 
 The current laptop was set up on 2026-12-15 (`<you>` = the Windows user name):

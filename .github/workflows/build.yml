@@ -1,0 +1,79 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'ci/**', '.github/workflows/**']
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: build, cancel-in-progress: true }
+env:
+  # The key that signs the releases. An APK signed with any other wouldn't install over the phone's copy, so it's never published.
+  KEY_SHA256: 3edb2035c1d108b70aabc6eb829d6fef0e29a5c6400782c8d4b18a753ac0b42f
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs: { signed: "${{ steps.key.outputs.signed }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # The version number is the number of commits.
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Get the signing key
+        id: key
+        env: { KEYSTORE: "${{ secrets.HOMEY_KEYSTORE }}" }
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::warning::No HOMEY_KEYSTORE secret yet, so this is only tested, not published. See CLAUDE.md."; exit 0
+          fi
+          printf %s "$KEYSTORE" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/homey.keystore" || { echo "::error::HOMEY_KEYSTORE isn't complete. Copy it again."; exit 1; }
+          echo "HOMEY_KEYSTORE_FILE=$RUNNER_TEMP/homey.keystore" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - run: ./gradlew testDebugUnitTest assembleRelease --stacktrace
+        working-directory: android
+      - name: Check the signature
+        if: steps.key.outputs.signed == 'true'
+        run: |
+          GOT=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk | sed -n 's/.*SHA-256 digest: //p' | head -1)
+          [ "$GOT" = "$KEY_SHA256" ] || { echo "::error::Signed with $GOT, but releases use $KEY_SHA256. HOMEY_KEYSTORE is a different key."; exit 1; }
+      - run: mkdir out && cp android/app/build/outputs/apk/release/app-release.apk out/HomeyWatch.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: build, path: out }
+  try-it:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: build, path: out }
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash ci/try.sh
+  release:
+    needs: [build, try-it]
+    if: needs.build.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { name: build, path: out }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V="v0.1.$(git rev-list --count HEAD)" # The same as in android/app/build.gradle.kts.
+          gh release view "$V" >/dev/null 2>&1 && { echo "$V is already published."; exit 0; }
+          gh release create "$V" out/HomeyWatch.apk --target "$GITHUB_SHA" --title "Homey Watch ${V#v}" --notes "Download HomeyWatch.apk on your phone and open it to install or update."
