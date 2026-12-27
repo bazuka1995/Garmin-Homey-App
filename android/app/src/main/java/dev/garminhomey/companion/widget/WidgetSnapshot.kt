@@ -1,5 +1,6 @@
 package dev.garminhomey.companion.widget
 
+import dev.garminhomey.companion.Climate
 import dev.garminhomey.companion.DeviceGroup
 import dev.garminhomey.companion.GroupType
 import dev.garminhomey.companion.HomeyDevice
@@ -8,6 +9,7 @@ import dev.garminhomey.companion.groupAsDevice
 import dev.garminhomey.companion.groupOnOffText
 import dev.garminhomey.companion.groupState
 import dev.garminhomey.companion.isGroupId
+import dev.garminhomey.companion.nextTarget
 import dev.garminhomey.companion.ui.formatTemperature
 import dev.garminhomey.companion.ui.sensorReadings
 import dev.garminhomey.companion.ui.statusText
@@ -50,7 +52,47 @@ data class WidgetRow(
     val group: Boolean = false,
     /** The status is a warning (door open, motion, low battery): shown in the error colour. */
     val alert: Boolean = false,
+    /** A thermostat's controls, for the Essentials Island; the widget only shows its [status]. */
+    val climate: RowClimate? = null,
 )
+
+/** What a thermostat's row in the Essentials Island shows and changes. */
+data class RowClimate(
+    val target: Double?,
+    val min: Double,
+    val max: Double,
+    val step: Double,
+    val measured: Double?,
+    /** Runs: it has power, and its mode isn't "off". */
+    val on: Boolean,
+    /** It has a power switch (onoff). */
+    val canSwitch: Boolean,
+    /** "Cool", "Heat"...; null when it has none, or that's "off". */
+    val mode: String?,
+) {
+    /** "Now 25.5° · Cool" */
+    val status: String
+        get() = listOfNotNull(
+            measured?.let { "Now ${formatTemperature(it, 0.1)}" },
+            if (!on) "Off" else mode ?: if (canSwitch) "On" else null,
+        ).joinToString(" · ").ifEmpty { "Thermostat" }
+
+    fun next(steps: Int): Double = nextTarget(target, measured, min, max, step, steps)
+}
+
+private fun rowClimate(climate: Climate): RowClimate {
+    val off = climate.mode?.value.equals("off", ignoreCase = true)
+    return RowClimate(
+        target = climate.target,
+        min = climate.min,
+        max = climate.max,
+        step = climate.step,
+        measured = climate.measured,
+        on = climate.power != false && !off,
+        canSwitch = climate.power != null,
+        mode = if (off) null else climate.mode?.currentTitle,
+    )
+}
 
 /** Everything the widget shows, saved so it can draw without the app or Homey. */
 data class WidgetSnapshot(
@@ -108,9 +150,12 @@ fun deviceRow(device: HomeyDevice): WidgetRow {
         Kind.THERMOSTAT -> {
             val climate = device.climate
             val step = climate?.step ?: 0.5
-            val target = "Set to ${formatTemperature(climate?.target, step)}"
-            val status = climate?.measured?.let { "${formatTemperature(it, 0.1)} · $target" } ?: target
-            base.copy(icon = WidgetIcon.THERMOSTAT, status = status, targets = emptyList())
+            base.copy(
+                icon = WidgetIcon.THERMOSTAT,
+                status = thermostatStatus(climate?.measured, climate?.target, step),
+                targets = emptyList(),
+                climate = climate?.let(::rowClimate),
+            )
         }
         Kind.SENSOR -> {
             val readings = sensorReadings(device).filterNot { it.minor }
@@ -123,6 +168,15 @@ fun deviceRow(device: HomeyDevice): WidgetRow {
         }
     }
 }
+
+private fun thermostatStatus(measured: Double?, target: Double?, step: Double): String {
+    val set = "Set to ${formatTemperature(target, step)}"
+    return measured?.let { "${formatTemperature(it, 0.1)} · $set" } ?: set
+}
+
+/** The row with its thermostat changed, and the widget's text with it. */
+fun WidgetRow.withClimate(climate: RowClimate): WidgetRow =
+    copy(climate = climate, status = thermostatStatus(climate.measured, climate.target, climate.step))
 
 fun groupRow(group: DeviceGroup, devices: List<HomeyDevice>): WidgetRow {
     val state = groupState(group, devices)
@@ -217,6 +271,31 @@ fun WidgetRow.toJson(): JSONObject = JSONObject()
     .put("targets", JSONArray(targets))
     .put("group", group)
     .put("alert", alert)
+    .put("climate", climate?.toJson())
+
+private fun RowClimate.toJson(): JSONObject = JSONObject()
+    .put("target", target)
+    .put("min", min)
+    .put("max", max)
+    .put("step", step)
+    .put("measured", measured)
+    .put("on", on)
+    .put("canSwitch", canSwitch)
+    .put("mode", mode)
+
+private fun rowClimateFromJson(item: JSONObject): RowClimate {
+    fun number(key: String) = item.optDouble(key).takeUnless { it.isNaN() }
+    return RowClimate(
+        target = number("target"),
+        min = number("min") ?: 5.0,
+        max = number("max") ?: 35.0,
+        step = number("step")?.takeIf { it > 0 } ?: 0.5,
+        measured = number("measured"),
+        on = item.optBoolean("on"),
+        canSwitch = item.optBoolean("canSwitch"),
+        mode = item.optString("mode").takeIf { it.isNotEmpty() },
+    )
+}
 
 fun widgetRowFromJson(item: JSONObject): WidgetRow? {
     val id = item.optString("id").takeIf { it.isNotBlank() } ?: return null
@@ -234,6 +313,7 @@ fun widgetRowFromJson(item: JSONObject): WidgetRow? {
         targets = (0 until (targets?.length() ?: 0)).mapNotNull { i -> targets!!.optString(i).takeIf { it.isNotBlank() } },
         group = item.optBoolean("group"),
         alert = item.optBoolean("alert"),
+        climate = item.optJSONObject("climate")?.let(::rowClimateFromJson),
     )
 }
 

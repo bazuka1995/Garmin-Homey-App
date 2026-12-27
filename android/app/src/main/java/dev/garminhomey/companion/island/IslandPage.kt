@@ -8,11 +8,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,9 +35,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.materialkolor.rememberDynamicColorScheme
+import dev.garminhomey.companion.ui.formatTemperature
+import dev.garminhomey.companion.widget.RowClimate
 import dev.garminhomey.companion.widget.WidgetAction
 import dev.garminhomey.companion.widget.WidgetKind
 import dev.garminhomey.companion.widget.WidgetRow
@@ -57,7 +65,12 @@ fun IslandTheme(accent: Color, dark: Boolean, content: @Composable () -> Unit) {
 
 /** The page behind the "Homey" card: a button for each chosen device. */
 @Composable
-fun IslandPage(state: IslandState, onTap: (id: String, action: WidgetAction) -> Unit, modifier: Modifier = Modifier) {
+fun IslandPage(
+    state: IslandState,
+    onTap: (id: String, action: WidgetAction) -> Unit,
+    onNudge: (id: String, steps: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier.fillMaxWidth().heightIn(max = MAX_HEIGHT_DP.dp).verticalScroll(rememberScrollState()),
@@ -96,8 +109,12 @@ fun IslandPage(state: IslandState, onTap: (id: String, action: WidgetAction) -> 
         islandLayout(state.rows).forEach { line ->
             Row(horizontalArrangement = Arrangement.spacedBy(LineGap)) {
                 line.forEach { row ->
-                    if (row.kind == WidgetKind.SWITCH) SwitchTile(row, onTap, Modifier.weight(1f))
-                    else BlindTile(row, onTap, Modifier.weight(1f))
+                    val climate = row.climate
+                    when {
+                        climate != null -> ClimateTile(row, climate, onTap, onNudge, Modifier.weight(1f))
+                        row.kind == WidgetKind.SWITCH -> SwitchTile(row, onTap, Modifier.weight(1f))
+                        else -> BlindTile(row, onTap, Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -151,13 +168,64 @@ private fun BlindTile(row: WidgetRow, onTap: (String, WidgetAction) -> Unit, mod
     }
 }
 
+/** The tile switches the thermostat, if it can be; − and + change its target. */
 @Composable
-private fun Label(row: WidgetRow, modifier: Modifier) {
+private fun ClimateTile(
+    row: WidgetRow,
+    climate: RowClimate,
+    onTap: (String, WidgetAction) -> Unit,
+    onNudge: (String, Int) -> Unit,
+    modifier: Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val lit = climate.on && climate.canSwitch
+    val back by animateColorAsState(if (lit) colors.primary else colors.surfaceContainerHighest, label = "tile")
+    val front by animateColorAsState(if (lit) colors.onPrimary else colors.onSurface, label = "tile text")
+    val content = @Composable {
+        Row(
+            Modifier.heightIn(min = LINE_DP.dp).padding(start = 14.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Label(row, Modifier.weight(1f).padding(vertical = 8.dp), climate.status)
+            FilledTonalIconButton(onClick = { onNudge(row.id, -1) }, enabled = climate.next(-1) != climate.target) {
+                Icon(Icons.Rounded.Remove, contentDescription = "${row.name} cooler")
+            }
+            Text(
+                formatTemperature(climate.target, climate.step),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.widthIn(min = 56.dp),
+            )
+            FilledTonalIconButton(onClick = { onNudge(row.id, 1) }, enabled = climate.next(1) != climate.target) {
+                Icon(Icons.Rounded.Add, contentDescription = "${row.name} warmer")
+            }
+        }
+    }
+    if (climate.canSwitch) {
+        Surface(
+            onClick = { onTap(row.id, WidgetAction.TOGGLE) },
+            shape = Tile,
+            color = back,
+            contentColor = front,
+            modifier = modifier.semantics {
+                role = Role.Switch
+                toggleableState = ToggleableState(climate.on)
+            },
+            content = content,
+        )
+    } else {
+        Surface(shape = Tile, color = back, contentColor = front, modifier = modifier, content = content)
+    }
+}
+
+@Composable
+private fun Label(row: WidgetRow, modifier: Modifier, status: String = row.status) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(iconFor(row.icon)), contentDescription = null, modifier = Modifier.size(22.dp))
         Column(Modifier.padding(start = 10.dp)) {
             Text(row.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(row.status, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(status, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

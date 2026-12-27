@@ -63,10 +63,10 @@ data class IslandSettings(
     val onShown: () -> Unit,
 )
 
-/** Groups first, then what can be switched, opened or closed, in room order. */
+/** Groups first, then what can be switched, opened, closed or set to a temperature, in room order. */
 fun islandChoices(devices: List<HomeyDevice>, groups: List<DeviceGroup>): List<IslandChoice> =
     groups.map { IslandChoice(it.id, it.name, "Group") } +
-        devices.filter { deviceRow(it).kind != WidgetKind.READING }.map { IslandChoice(it.id, it.name, it.zone) }
+        devices.filter { device -> deviceRow(device).let { it.kind != WidgetKind.READING || it.climate != null } }.map { IslandChoice(it.id, it.name, it.zone) }
 
 /** [ids] with the one at [index] moved up (-1) or down (1). */
 fun moved(ids: List<String>, index: Int, by: Int): List<String> {
@@ -120,7 +120,7 @@ fun IslandGroup(island: IslandSettings) {
                     Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                         Text("Devices in the Island", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            if (island.picked.isEmpty()) "Up to $ISLAND_MAX lights, plugs, blinds or groups."
+                            if (island.picked.isEmpty()) "Up to $ISLAND_MAX lights, plugs, blinds, thermostats or groups."
                             else "${island.picked.size} of $ISLAND_MAX",
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.onSurfaceVariant,

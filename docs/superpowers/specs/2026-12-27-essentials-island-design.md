@@ -23,3 +23,7 @@ lives only in the Brief (the Island's expanded overview), never as a pill.
 - Pages need Android 11. The app's minSdk stays 26 and its targetSdk 35.
 - Only Essentials and its separate Island app can connect, and only after the user approves it there (the SDK checks this).
 - The API key never goes to the Island: only names, states and pictures drawn by this app.
+
+## Added later on 2026-12-27: thermostats
+
+The user asked for the thermostat too. It gets a full-width row: room temperature and mode, − target +, and a tap on the row for power (if it has `onoff`). It counts as one of the 8. Mode stays in the app; fan speed is wanted next, once this has been tried.

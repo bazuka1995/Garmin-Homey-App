@@ -385,13 +385,13 @@ class ScreenshotTest {
 
     /** The page behind the Homey card, on the Island's black: after a failed tap, with lights, a plug and blinds. */
     @Test
-    @Config(qualifiers = "w400dp-h500dp-xxhdpi")
+    @Config(qualifiers = "w400dp-h600dp-xxhdpi")
     fun islandPage() {
-        val rows = widgetRows(listOf("1", "2", "6", "g:lamps", "3", "5"), sampleDevices, sampleGroups)
+        val rows = widgetRows(listOf("1", "2", "6", "g:lamps", "3", "5", "7", "off"), sampleDevices + sampleDevices.first { it.id == "7" }.let { it.copy(id = "off", name = "Thermostat").withValue("onoff", false) }, sampleGroups)
         captureRoboImage("build/outputs/roborazzi/island-page.png") {
             IslandTheme(Color(0xFFA8C7FA), dark = true) {
                 Column(Modifier.background(Color.Black).padding(16.dp)) {
-                    IslandPage(IslandState(rows, configured = true, picked = 6, error = "Couldn't change Floor lamp: Homey didn't answer"), { _, _ -> })
+                    IslandPage(IslandState(rows, configured = true, picked = 8, error = "Couldn't change Floor lamp: Homey didn't answer"), { _, _ -> }, { _, _ -> })
                 }
             }
         }

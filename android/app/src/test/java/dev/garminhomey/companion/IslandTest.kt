@@ -7,6 +7,8 @@ import dev.garminhomey.companion.island.islandSummary
 import dev.garminhomey.companion.widget.WidgetAction
 import dev.garminhomey.companion.widget.WidgetRow
 import dev.garminhomey.companion.widget.deviceRow
+import dev.garminhomey.companion.widget.toJson
+import dev.garminhomey.companion.widget.widgetRowFromJson
 import dev.garminhomey.companion.widget.widgetRows
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +33,11 @@ class IslandTest {
     private val blind = HomeyDevice("b1", "Blind", "Living room", Kind.POSITION, "windowcoverings_set", 0.0)
     private val aqara = HomeyDevice("u1", "Bedroom blind", "Bedroom", Kind.UPDOWN, "windowcoverings_state", "down")
     private val shutter = HomeyDevice("c1", "Shutter", "Hall", Kind.TOGGLE, "windowcoverings_closed", true)
+
+    private val aircon = HomeyDevice(
+        "t1", "Thermostat", "Living room", Kind.THERMOSTAT, "target_temperature", 23.0,
+        climate = Climate(23.0, 16.0, 24.0, 0.5, 25.5, EnumCap("thermostat_mode", "cool", listOf(Choice("off", "Off"), Choice("cool", "Cool"))), null, false),
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -75,6 +82,8 @@ class IslandTest {
             settled = { settled += it },
             scope = scope,
             blindReads = listOf(20, 20, 20),
+            targetWait = 60,
+            climateRead = 20,
         )
 
         fun row(id: String) = controls.state.value.rows.first { it.id == id }
@@ -260,6 +269,98 @@ class IslandTest {
         assertEquals(setOf<Any>(false), homey.sent.map { it.third }.toSet())
     }
 
+    private fun Pretend.climate() = row("t1").climate!!
+    private suspend fun Pretend.finished(count: Int = 1) = withTimeout(5000) { while (settled.size < count) kotlinx.coroutines.delay(2) }
+
+    @Test
+    fun thermostatSaysHowItIs() {
+        val off = row(aircon).climate!!
+        assertEquals("Now 25.5° · Off", off.status)
+        assertEquals("Now 25.5° · Cool", row(aircon.withValue("onoff", true)).climate!!.status)
+        // On, but its mode is off.
+        val modeOff = row(aircon.withValue("onoff", true).withValue("thermostat_mode", "off")).climate!!
+        assertFalse(modeOff.on)
+        assertEquals("Now 25.5° · Off", modeOff.status)
+        assertEquals("All off", islandSummary(state(aircon)))
+        assertEquals("1 on", islandSummary(state(aircon.withValue("onoff", true), blind)))
+        // A plain heating thermostat has nothing to switch.
+        val plain = HomeyDevice("t2", "Heating", "", Kind.THERMOSTAT, "target_temperature", 21.0, climate = Climate(21.0, 5.0, 30.0, 0.5, 19.5, null, null, null))
+        assertEquals("Now 19.5°", row(plain).climate!!.status)
+        assertEquals("2 devices", islandSummary(state(plain, blind)))
+        assertEquals(2, islandLayout(listOf(aircon, plain).map(::row)).size)
+    }
+
+    @Test
+    fun quickTemperatureTapsSendOnlyTheLast() = runBlocking {
+        val homey = Pretend(aircon)
+        homey.loaded()
+        repeat(5) { homey.controls.nudge("t1", 1) } // stops at 24
+        assertEquals(24.0, homey.climate().target!!, 0.0)
+        homey.controls.nudge("t1", -1)
+        assertEquals(23.5, homey.climate().target!!, 0.0)
+        assertTrue(homey.sent.isEmpty())
+        homey.finished()
+        assertEquals(listOf(Triple("t1", "target_temperature", 23.5 as Any)), homey.sent.toList())
+        assertEquals(23.5, homey.climate().target!!, 0.0)
+        assertEquals("25.5° · Set to 23.5°", homey.settled.single().status) // what the widget shows
+    }
+
+    @Test
+    fun thermostatSwitchesAndKeepsANewTarget() = runBlocking {
+        val homey = Pretend(aircon)
+        homey.loaded()
+        homey.controls.nudge("t1", -1)
+        homey.controls.tap("t1", WidgetAction.TOGGLE)
+        assertTrue(homey.climate().on)
+        assertEquals(22.5, homey.climate().target!!, 0.0)
+        homey.finished()
+        assertEquals(setOf<Pair<String, Any>>("onoff" to true, "target_temperature" to 22.5), homey.sent.map { it.second to it.third }.toSet())
+        assertTrue(homey.climate().on)
+        assertEquals(22.5, homey.climate().target!!, 0.0)
+        assertEquals("Now 25.5° · Cool", homey.climate().status)
+        assertEquals(1, homey.settled.size)
+    }
+
+    @Test
+    fun failedTemperatureGoesBackToTheFirstAndSaysWhy() = runBlocking {
+        val homey = Pretend(aircon)
+        homey.loaded()
+        homey.failSend = "Homey didn't answer"
+        homey.failLoad = "Offline"
+        repeat(2) { homey.controls.nudge("t1", -1) }
+        assertEquals("Couldn't change Thermostat: Homey didn't answer", homey.until { it.error != null }.error)
+        assertEquals(23.0, homey.climate().target!!, 0.0)
+        // The next one works, and the message goes.
+        homey.failSend = null
+        homey.controls.nudge("t1", -1)
+        assertNull(homey.controls.state.value.error)
+        homey.finished(2)
+        assertEquals(22.5, homey.climate().target!!, 0.0) // sent, though Homey can't be asked
+    }
+
+    @Test
+    fun aReadDuringTemperatureTapsDoesntUndoThem() = runBlocking {
+        val homey = Pretend(aircon)
+        homey.loaded()
+        homey.controls.nudge("t1", -1)
+        homey.controls.refresh()
+        homey.until { !it.loading }
+        assertEquals(22.5, homey.climate().target!!, 0.0)
+        homey.finished()
+        assertEquals(22.5, homey.climate().target!!, 0.0)
+    }
+
+    @Test
+    fun aTemperatureForTheOldHomeyIsntSentToAnother() = runBlocking {
+        val homey = Pretend(aircon)
+        homey.loaded()
+        homey.controls.nudge("t1", -1)
+        homey.controls.settingsChanged(otherHomey = true)
+        kotlinx.coroutines.delay(200)
+        assertTrue(homey.sent.isEmpty())
+        assertEquals(23.0, homey.climate().target!!, 0.0)
+    }
+
     @Test
     fun changesInTheAppAreTakenOver() = runBlocking {
         val homey = Pretend(lamp)
@@ -324,6 +425,17 @@ class IslandSettingsTest {
         val blind = HomeyDevice("u", "Blind", "Hall", Kind.UPDOWN, "windowcoverings_state", "up")
         val choices = dev.garminhomey.companion.ui.islandChoices(listOf(sensor, blind), listOf(DeviceGroup("g:1", "All", GroupType.UPDOWN, listOf("u"))))
         assertEquals(listOf("g:1", "u"), choices.map { it.id })
+        val thermostat = HomeyDevice("t", "Heating", "Hall", Kind.THERMOSTAT, "target_temperature", 21.0, climate = Climate(21.0, 5.0, 30.0, 0.5, null, null, null, null))
+        assertEquals(listOf("t"), dev.garminhomey.companion.ui.islandChoices(listOf(sensor, thermostat), emptyList()).map { it.id })
+    }
+
+    @Test
+    fun thermostatRowsAreSaved() {
+        for (power in listOf(true, null)) {
+            val climate = Climate(21.5, 5.0, 30.0, 0.5, null, EnumCap("thermostat_mode", "heat", listOf(Choice("heat", "Heat"))), null, power)
+            val row = deviceRow(HomeyDevice("t", "Heating", "Hall", Kind.THERMOSTAT, "target_temperature", 21.5, climate = climate))
+            assertEquals(row, widgetRowFromJson(org.json.JSONObject(row.toJson().toString())))
+        }
     }
 
     @Test

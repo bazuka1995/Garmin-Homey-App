@@ -82,6 +82,12 @@ data class Climate(
     val power: Boolean?,
 )
 
+/** The target after [steps] taps on − (negative) or +, from [shown]: in whole steps, inside the thermostat's range. */
+fun nextTarget(shown: Double?, measured: Double?, min: Double, max: Double, step: Double, steps: Int): Double {
+    val start = shown ?: measured ?: ((min + max) / 2)
+    return ((start + steps * step).coerceIn(min, max) / step).roundToInt() * step
+}
+
 data class HomeyDevice(
     val id: String,
     val name: String,

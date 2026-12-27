@@ -48,6 +48,7 @@ import dev.garminhomey.companion.Choice
 import dev.garminhomey.companion.Climate
 import dev.garminhomey.companion.EnumCap
 import dev.garminhomey.companion.HomeyDevice
+import dev.garminhomey.companion.nextTarget
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -111,9 +112,7 @@ fun ThermostatCard(
     }
     val shown = targetSend.pending ?: climate.target
     fun nudge(steps: Int) {
-        val start = shown ?: climate.measured ?: ((climate.min + climate.max) / 2)
-        val next = (start + steps * climate.step).coerceIn(climate.min, climate.max)
-        targetSend.offer((next / climate.step).roundToInt() * climate.step)
+        targetSend.offer(nextTarget(shown, climate.measured, climate.min, climate.max, climate.step, steps))
     }
 
     Card(
