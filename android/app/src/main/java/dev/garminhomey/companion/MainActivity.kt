@@ -31,6 +31,8 @@ import dev.garminhomey.companion.ui.warnCandidates
 import dev.garminhomey.companion.ui.WarnSettings
 import dev.garminhomey.companion.ui.HomeyFrame
 import dev.garminhomey.companion.ui.HomeyTheme
+import dev.garminhomey.companion.ui.IslandSettings
+import dev.garminhomey.companion.ui.islandChoices
 import dev.garminhomey.companion.ui.SettingsScreen
 import dev.garminhomey.companion.ui.SortingScreen
 import dev.garminhomey.companion.ui.Tab
@@ -101,6 +103,7 @@ fun HomeyApp(vm: HomeyViewModel) {
                         needed = vm.keyNeeded,
                         groups = vm.groupsSettings(),
                         watch = vm.watchExtras(),
+                        island = vm.islandSettings(),
                     )
                 },
             )
@@ -126,6 +129,9 @@ fun HomeyApp(vm: HomeyViewModel) {
 }
 
 private fun HomeyViewModel.groupsSettings() = GroupsSettings(groups, devices, ::saveGroup, ::deleteGroup, groupDraft)
+
+private fun HomeyViewModel.islandSettings() =
+    IslandSettings(islandLink, islandIds, islandChoices(devices, groups), islandNames, ::pickIsland, ::checkIsland)
 
 private fun HomeyViewModel.appearance() =
     Appearance(useSystemColours, themeColour, ::setSystemColours, ::pickThemeColour)
@@ -199,6 +205,7 @@ private fun OnePane(vm: HomeyViewModel, tab: Tab, setTab: (Tab) -> Unit, onWatch
                 needed = vm.keyNeeded,
                 groups = vm.groupsSettings(),
                 watch = vm.watchExtras(),
+                island = vm.islandSettings(),
             )
         }
     }

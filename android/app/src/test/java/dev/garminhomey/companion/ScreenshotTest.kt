@@ -19,6 +19,14 @@ import dev.garminhomey.companion.ui.temperatureOptions
 import dev.garminhomey.companion.ui.GroupDraft
 import dev.garminhomey.companion.ui.GroupEditor
 import dev.garminhomey.companion.ui.GroupsSettings
+import dev.garminhomey.companion.island.IslandLink
+import dev.garminhomey.companion.island.IslandPage
+import dev.garminhomey.companion.island.IslandState
+import dev.garminhomey.companion.island.IslandTheme
+import dev.garminhomey.companion.ui.IslandGroup
+import dev.garminhomey.companion.ui.IslandSettings
+import dev.garminhomey.companion.ui.islandChoices
+import dev.garminhomey.companion.widget.widgetRows
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -359,7 +367,31 @@ class ScreenshotTest {
                         needed = neededPermissions(warnOn = true, warnWhen = WARN_ME),
                         groups = GroupsSettings(sampleGroups + DeviceGroup("g:old", "Hall", GroupType.ONOFF, listOf("4", "gone")), sampleDevices, {}, {}),
                         watch = watchExtras,
+                        island = island,
                     )
+                }
+            }
+        }
+    }
+
+    private val island = IslandSettings(
+        link = IslandLink.NOT_ALLOWED,
+        picked = listOf("1", "g:blinds", "6"),
+        choices = islandChoices(sampleDevices, sampleGroups),
+        knownNames = emptyMap(),
+        onPick = {},
+        onShown = {},
+    )
+
+    /** The page behind the Homey card, on the Island's black: after a failed tap, with lights, a plug and blinds. */
+    @Test
+    @Config(qualifiers = "w400dp-h500dp-xxhdpi")
+    fun islandPage() {
+        val rows = widgetRows(listOf("1", "2", "6", "g:lamps", "3", "5"), sampleDevices, sampleGroups)
+        captureRoboImage("build/outputs/roborazzi/island-page.png") {
+            IslandTheme(Color(0xFFA8C7FA), dark = true) {
+                Column(Modifier.background(Color.Black).padding(16.dp)) {
+                    IslandPage(IslandState(rows, configured = true, picked = 6, error = "Couldn't change Floor lamp: Homey didn't answer"), { _, _ -> })
                 }
             }
         }
@@ -694,5 +726,39 @@ class SortingScreenshotTest {
         }
         compose.mainClock.advanceTimeBy(1_000)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/sorting-empty.png")
+    }
+}
+
+/** Choosing devices for the Island: a dialog, so its own compose rule. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h860dp-xxhdpi")
+class IslandPickerTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val devices = (1..10).map { HomeyDevice("$it", "Lamp $it", "Living room", Kind.TOGGLE, "onoff", false, deviceClass = "light") }
+
+    @Test
+    fun ticksChooseUpToTheLimit() {
+        var picked by mutableStateOf((1..7).map { "$it" })
+        compose.setContent {
+            HomeyTheme(useSystemColours = false) {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)) {
+                    IslandGroup(IslandSettings(IslandLink.CONNECTED, picked, islandChoices(devices, emptyList()), emptyMap(), { picked = it }, {}))
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Remove Lamp 1").performClick()
+        assertEquals((2..7).map { "$it" }, picked)
+        compose.onNodeWithContentDescription("Move Lamp 3 up").performClick()
+        assertEquals(listOf("3", "2", "4", "5", "6", "7"), picked)
+        compose.onNodeWithText("Choose").performClick()
+        compose.onNodeWithText("Lamp 1").performClick()
+        compose.onNodeWithText("Lamp 8").performClick()
+        assertEquals(listOf("3", "2", "4", "5", "6", "7", "1", "8"), picked)
+        captureScreenRoboImage("build/outputs/roborazzi/island-picker.png")
+        compose.onNodeWithText("8 of 8 chosen").assertExists()
     }
 }

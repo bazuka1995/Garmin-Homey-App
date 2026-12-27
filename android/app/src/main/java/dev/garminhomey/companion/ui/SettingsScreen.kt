@@ -129,6 +129,8 @@ fun SettingsScreen(
     groups: GroupsSettings? = null,
     /** Who you are, buzz, home/away switch and watch face; null hides the section. */
     watch: WatchExtras? = null,
+    /** The devices in the Essentials Island; null hides the section. */
+    island: IslandSettings? = null,
 ) {
     var address by draft::address
     var homeyId by draft::homeyId
@@ -226,6 +228,11 @@ fun SettingsScreen(
             if (groups != null) {
                 SectionTitle("Groups")
                 GroupsGroup(groups)
+            }
+
+            if (island != null) {
+                SectionTitle("Essentials Island")
+                IslandGroup(island)
             }
 
             SectionTitle("Watch")

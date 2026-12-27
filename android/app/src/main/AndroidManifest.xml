@@ -3,6 +3,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Essentials and its separate Island app: to see in Settings whether they're there and may connect. -->
+    <queries>
+        <package android:name="com.sameerasw.essentials" />
+        <package android:name="com.sameerasw.island" />
+    </queries>
+
     <!--
         The Homey API key stays on this phone only: allowBackup off for Android
         11 and older, and dataExtractionRules for Android 12 and later, where
@@ -24,6 +30,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            The "Homey" card in the Essentials Island. Exported so Essentials can
+            connect; the SDK only answers it, and only once it's been allowed.
+        -->
+        <service
+            android:name=".island.IslandService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.sameerasw.island.PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="com.sameerasw.island.provider.label"
+                android:value="@string/island_label" />
+            <meta-data
+                android:name="com.sameerasw.island.provider.description"
+                android:value="@string/island_description" />
+        </service>
 
         <!-- Home-screen widget with the starred devices. -->
         <receiver

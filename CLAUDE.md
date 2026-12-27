@@ -20,7 +20,7 @@ Working on the user's real Homey: settings sent from the phone, the watch loads 
 
 Built and covered by unit tests (and phone screenshots), not all tried on the real devices yet:
 
-- Phone: Material 3 Expressive, pill nav (Controls / Flows / Sorting / Settings) with a watch FAB, two-pane unfolded layout. Controls: on/off, dimmers, light colour and white temperature, blinds (slider, or Open/Close), thermostats, sensors, groups, home/away card, "On your watch" card, Batteries screen (battery button with a low-battery badge). Flows tab by folder. Sorting tab: drag order, two layouts (One list / By room), room order, Sort A–Z with Undo, remove with X; new groups are starred. Settings: connection, appearance, watch glance and lights-on warning, "On your watch" (buzz, home/away, "Who are you?", watch face), Groups editor, Send to watch, missing-permission card. Home-screen widget.
+- Phone: Material 3 Expressive, pill nav (Controls / Flows / Sorting / Settings) with a watch FAB, two-pane unfolded layout. Controls: on/off, dimmers, light colour and white temperature, blinds (slider, or Open/Close), thermostats, sensors, groups, home/away card, "On your watch" card, Batteries screen (battery button with a low-battery badge). Flows tab by folder. Sorting tab: drag order, two layouts (One list / By room), room order, Sort A–Z with Undo, remove with X; new groups are starred. Settings: connection, appearance, watch glance and lights-on warning, "On your watch" (buzz, home/away, "Who are you?", watch face), Groups editor, Send to watch, missing-permission card. Home-screen widget. Essentials Island card.
 - Watch: device list with coloured icons (three-look blind icons) and the connection icon, blind and dimmer drag screens, thermostat menu and temperature screen, read-only sensors with a detail screen, starred Flows, groups (a row controls the whole group), a "Flows" row in the By room layout, list layouts (one list / by room; the watch also still understands room headings, which the phone no longer offers), glance lines chosen on the phone, accent colour from the phone, lights-on warning with presence and a 15-minute background check, API key permission row, home/away row, buzz, watch-face complication, "Saved" list when offline.
 
 Still to test on the real devices:
@@ -32,6 +32,7 @@ Still to test on the real devices:
 - the reply shape of `GET /api/manager/presence/<id>/present` (the docs only say "any"; both apps accept true/false, quoted or not, or an object with `value`/`present`, then fall back to `GET /api/manager/users/user/<id>` `present`);
 - the complication updating from the background service;
 - the widget on the real phone;
+- the Essentials Island: allowing it, the card, whether the page's height, colours and camera space are right (folded and unfolded), taps not opening the app, and blinds (only tested with a pretend Essentials);
 - Sorting drag on the real phone.
 
 API key permissions, as in `Permissions.kt` (`neededPermissions`) and `Permissions.mc`:
@@ -75,7 +76,7 @@ java -Xms1g -Dfile.encoding=UTF-8 -jar <SDK>/bin/monkeybrains.jar -o bin/HomeyAp
 - In PowerShell, quote `"-Dfile.encoding=UTF-8"`. Products: `fenix8solar47mm` and `fenix8solar51mm` (`watch/manifest.xml`).
 - Add `--unit-test` for a test build and write it to `%TEMP%`, never `bin/`. Don't put a test build on the watch.
 - To run tests, start `<SDK>/bin/simulator.exe`, then run `java -classpath <SDK>/bin/monkeybrains.jar com.garmin.monkeybrains.monkeydodeux.MonkeyDoDeux -f <prg> -d fenix8solar51mm -s <SDK>/bin/shell.exe -t`.
-- Test counts (2026-12-15): watch 49 `(:test)` functions in `watch/source/HomeyTests.mc`; phone 94 `@Test` in `android/app/src/test` (22 of them Roborazzi screenshots in `ScreenshotTest.kt`).
+- Test counts (2026-12-15): watch 49 `(:test)` functions in `watch/source/HomeyTests.mc`; phone (2026-12-27) see `android/app/src/test`; the screenshots are in `ScreenshotTest.kt`.
 
 Phone (from `android/`):
 
@@ -108,6 +109,11 @@ Phone (from `android/`):
 - **Complication** (`Comp.mc`, `CompPlan.mc`, `resources/complications/complications.xml`, `ComplicationPublisher` permission): the phone's `comp` `{show: lights|device|temp|battery, id}` becomes a plan worked out when devices are saved; "battery" is a fixed text (the background doesn't read batteries). Phone: Settings › On your watch › On your watch face (`WatchSettings.kt`).
 - **Home/away** (`Presence.mc`): the phone's `presence` `{on, user}`; the row reads and sets the user's presence. **Buzz** (`Buzz.mc`): one pulse on success, two on failure, app only; `buzz` false turns it off.
 - **Widget** (`widget/`): a Glance app widget of the starred devices, refreshed by WorkManager every 30 minutes (`WidgetWorker.kt`).
+- **Essentials Island** (`island/`, 2026-12-27; [design](docs/superpowers/specs/2026-12-27-essentials-island-design.md)): a "Homey" card in the Brief that opens a page of up to 8 devices or groups (`Settings.islandIds`, separate from stars); never a pill.
+  - It uses Essentials' own provider SDK, copied unchanged into `com/sameerasw/island` (see `NOTICE.txt`) as it isn't published. No Tasker Island Integration, unlike Awake.
+  - Essentials binds `IslandService` while the Island runs, once allowed there. `IslandControls` has the logic (tested with a pretend Homey); `IslandHome` makes the one that the app, widget and Island share. Changes are passed around: `syncWidget` and `WidgetWorker` call `adopt`, and `settled` updates the widget.
+  - The Island opens the app if a touch gets no answer within about 350 ms, hence `keepAlive` on every touch down. This isn't in the SDK's documentation (Tasker Island Integration's source says so).
+  - A blind is read again for about 22 s after Open or Close, and shows "Opening…" until its position changes.
 - **Watch Storage keys** (what each file reads and writes):
   - From the phone (`PhoneLink.mc`): `cfgUrl`, `cfgCloud`, `cfgKey`, `favs`, `groups`, `extra`, `glance`, `accent`, `flows`, `warn`, `buzz` (stored only when false), `presence`, `comp`, `order`, `layout`.
   - Devices (`Devices.mc`): `devices` (cached list), `summary`, `updated`, `glanceLines`. Connection (`Net.mc`): `baseIndex`.

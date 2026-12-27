@@ -17,6 +17,7 @@ import androidx.work.workDataOf
 import dev.garminhomey.companion.HomeyApi
 import dev.garminhomey.companion.Settings
 import dev.garminhomey.companion.isGroupId
+import dev.garminhomey.companion.island.IslandHome
 import kotlinx.coroutines.CancellationException
 import org.json.JSONException
 import org.json.JSONObject
@@ -96,6 +97,7 @@ class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // Sent but not read back: show where it went, not "Opening…" until the next refresh.
         val shown = fresh ?: if (failure != null) before else before.settledAfter(action)
         WidgetStore.tapDone(context, number, shown, error)
+        if (failure == null) IslandHome.controls(context).adopt(listOf(shown))
         if (failure == null && fresh != null) {
             WidgetStore.update(context) { it.copy(updatedAt = System.currentTimeMillis()) }
         }

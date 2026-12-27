@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import dev.garminhomey.companion.ui.GroupDraft
 import dev.garminhomey.companion.ui.SettingsDraft
 import dev.garminhomey.companion.ui.sortItems
+import dev.garminhomey.companion.island.IslandHome
 import dev.garminhomey.companion.widget.WidgetStore
 import dev.garminhomey.companion.widget.mergeWidgetRows
 import dev.garminhomey.companion.widget.widgetRows
@@ -589,6 +590,9 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         val changed = list.filter { it !in groups }.map { it.id }
         groups = list
         settings.groups = list
+        // A deleted group leaves the Island too.
+        val left = islandIds.filter { id -> !isGroupId(id) || list.any { it.id == id } }
+        if (left != islandIds) pickIsland(left)
         syncOrder()
         syncWidget(changed = changed)
     }
@@ -759,9 +763,15 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         }
         widgetChanged += changed
         val now = loaded || error != null || reset
+        if (reset) IslandHome.controls(getApplication()).settingsChanged(otherHomey = true)
         widgetJob?.cancel()
         widgetJob = viewModelScope.launch {
             if (!now) delay(500)
+            // The Island gets the same: every row after a load, otherwise what changed here.
+            if (devicesComplete) {
+                val rows = widgetRows(islandIds, devices, groups)
+                IslandHome.controls(getApplication()).adopt(if (widgetLoaded) rows else rows.filter { it.id in widgetChanged })
+            }
             WidgetStore.update(getApplication()) { old ->
                 // Read here, inside the store's lock, so a cancelled write loses nothing.
                 val wasLoaded = widgetLoaded
@@ -790,6 +800,32 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** The devices and groups in the Essentials Island, in order. */
+    var islandIds by mutableStateOf(settings.islandIds)
+        private set
+
+    fun pickIsland(ids: List<String>) {
+        settings.islandIds = ids
+        islandIds = settings.islandIds
+        val island = IslandHome.controls(getApplication())
+        // What's loaded shows at once; only the rest has to be read.
+        val known = island.state.value.rows.map { it.id }
+        if (devicesComplete) island.adopt(widgetRows(islandIds - known.toSet(), devices, groups))
+        island.settingsChanged()
+    }
+
+    /** Whether Essentials is there and may show Homey. */
+    var islandLink by mutableStateOf(IslandHome.link(app))
+        private set
+
+    fun checkIsland() {
+        islandLink = IslandHome.link(getApplication())
+    }
+
+    /** Names for chosen devices that haven't loaded here. */
+    val islandNames: Map<String, String>
+        get() = IslandHome.controls(getApplication()).state.value.rows.associate { it.id to it.name }
 
     fun toggleFavourite(id: String) {
         val unstarring = id in favourites

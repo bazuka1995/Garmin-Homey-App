@@ -45,6 +45,7 @@ android {
 
     buildFeatures {
         compose = true
+        aidl = true // the Essentials Island SDK (com.sameerasw.island.sdk)
     }
 
     testOptions {
@@ -76,6 +77,9 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.work.runtime.ktx)
+
+    // Used by the Essentials Island SDK, whose sources are copied in (see its NOTICE.txt).
+    implementation(libs.gson)
 
     // Garmin Connect IQ Mobile SDK: talks to the watch app through Garmin Connect.
     implementation("com.garmin.connectiq:ciq-companion-app-sdk:2.4.0@aar")

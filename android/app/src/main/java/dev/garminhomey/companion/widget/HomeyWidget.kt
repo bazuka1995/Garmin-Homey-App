@@ -231,7 +231,7 @@ private fun Message(title: String, detail: String) {
     }
 }
 
-private fun iconFor(icon: WidgetIcon): Int = when (icon) {
+internal fun iconFor(icon: WidgetIcon): Int = when (icon) {
     WidgetIcon.LIGHT -> R.drawable.widget_light
     WidgetIcon.PLUG -> R.drawable.widget_plug
     WidgetIcon.BLIND -> R.drawable.widget_blind

@@ -31,6 +31,11 @@ class Settings(context: Context) {
         get() = prefs.getString("favourites", "").orEmpty().split(',').filter { it.isNotBlank() }
         set(value) = prefs.edit().putString("favourites", value.joinToString(",")).apply()
 
+    /** Device and group IDs in the Essentials Island, in order; at most [ISLAND_MAX]. */
+    var islandIds: List<String>
+        get() = stringList(prefs.getString("islandIds", null)).orEmpty().distinct().take(ISLAND_MAX)
+        set(value) = putStringList("islandIds", value.distinct().take(ISLAND_MAX))
+
     /** Whether groups made before new groups were starred by themselves have been starred (once). */
     var groupsStarred: Boolean
         get() = prefs.getBoolean("groupsStarred", false)
@@ -254,6 +259,9 @@ fun layoutChoice(mode: String?): String = when {
 const val GLANCE_SUMMARY = "summary"
 const val GLANCE_NONE = ""
 val DEFAULT_GLANCE = listOf(GLANCE_SUMMARY, GLANCE_NONE)
+
+/** The most devices and groups the Island's page shows: more wouldn't fit without scrolling. */
+const val ISLAND_MAX = 8
 
 /** Cyan from the app icon. */
 const val DEFAULT_THEME_COLOUR = 0xFF00D8F5.toInt()

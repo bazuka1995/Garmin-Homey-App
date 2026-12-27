@@ -121,6 +121,16 @@ With **By room**, the rooms can be dragged into order too, and the **A–Z** but
 - **Groups:** **New group** puts 2 or more lights, plugs or switches (or blinds of the same kind) together, so one tap controls them all. Tap a group to rename it, change it or **Delete group**. A new group is starred, so it goes to the watch; unstar it on Controls to take it off.
 - **Send to watch** sends the Homey details, your API key, the starred devices, groups and Flows, their order and layout, and the watch options (glance, warning, vibration, home/away, watch face, colour) to the watch through Garmin Connect.
 
+### Essentials Island
+
+If you use the Island from the [Essentials](https://github.com/sameerasw/essentials) app, Homey can have a card in its Brief (what you see when you expand the Island). Nothing shows in the small pill.
+
+1. In the phone app: **Settings › Essentials Island › Choose**, and tick up to 8 lights, plugs, blinds or groups. The arrows change their order. They don't have to be starred.
+2. In Essentials: **Island › Island apps**, turn on **Homey** and tap **Allow**.
+3. Expand the Island and tap the **Homey** card. Tap a light or plug to switch it, or **Open** or **Close** on a blind.
+
+The page asks Homey for the latest each time it opens; the card itself can be a little behind when something was switched elsewhere. It needs Android 11 or later.
+
 ### Home-screen widget
 
 Long-press the phone's home screen › **Widgets** › **Homey Watch** › **Homey**. It shows your starred devices and groups with a switch, or **Open** and **Close**, or their readings. Tap a name to open the app. It refreshes every 30 minutes, or when you tap its refresh button.
@@ -170,7 +180,7 @@ The simulator opens on the glance. Click the watch's top-right (START) button, o
 ## Tests
 
 - **Watch:** Ctrl+Shift+P → **Monkey C: Run Tests** runs the checks in `watch/source/HomeyTests.mc`: addresses, reading devices, thermostats and sensors, groups, Flows, the lights-on warning, home/away, the watch-face value, the list layouts and the glance.
-- **Phone:** in the `android` folder, `.\gradlew testDebugUnitTest` (PowerShell) checks reading Homey's answers, groups, what is sent to the watch, permissions, the glance and the widget. `.\gradlew recordRoborazziDebug` draws the screens with sample data into `app/build/outputs/roborazzi/`.
+- **Phone:** in the `android` folder, `.\gradlew testDebugUnitTest` (PowerShell) checks reading Homey's answers, groups, what is sent to the watch, permissions, the glance, the widget and the Island. `.\gradlew recordRoborazziDebug` draws the screens with sample data into `app/build/outputs/roborazzi/`.
 
 ## If something doesn't work
 
@@ -190,9 +200,10 @@ The simulator opens on the glance. Click the watch's top-right (START) button, o
 | Too many devices | Homey's device list is too big for the watch. Star the devices you want in the phone app and send again. |
 | List titled "Saved" | Homey couldn't be reached, so the watch shows the last list it loaded. The short message tells you why. |
 | Blind moves the wrong way | Your blind uses the reverse scale (0% open). Say so and the apps can be flipped. |
+| No Homey card in the Island | Check **Settings › Essentials Island** in the phone app: it says whether Essentials has allowed it. After reinstalling the app, allow it in Essentials again. |
 | Android asks to uninstall first | The phone app was built on another computer. Uninstall **Homey Watch** and install again. |
 | Build error "invalid device" | The device IDs in `watch/manifest.xml` don't match the SDK. Check the names in `%APPDATA%\Garmin\ConnectIQ\Devices`. |
 
 ## Licence
 
-[MIT](LICENSE). Homey is a trademark of Athom, and Garmin, fēnix and Connect IQ are trademarks of Garmin. This project is not made or endorsed by either company.
+[MIT](LICENSE). It includes the Island SDK from [Essentials](https://github.com/sameerasw/essentials) by Sameera Sandakelum, also MIT ([notice](android/app/src/main/java/com/sameerasw/island/NOTICE.txt)). Homey is a trademark of Athom, and Garmin, fēnix and Connect IQ are trademarks of Garmin. This project is not made or endorsed by either company.
