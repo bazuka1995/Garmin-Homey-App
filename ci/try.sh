@@ -17,6 +17,7 @@ for i in $(seq 1 20); do
 done
 sleep 5
 if adb logcat -d -s AndroidRuntime | grep -A 25 "Process: $P"; then echo "The app crashed"; exit 1; fi
+adb logcat -d -s HomeyWatch | grep "no glass" && { echo "The glass of the bar doesn't work"; exit 1; }
 adb shell pidof $P >/dev/null || { echo "The app isn't running any more"; exit 1; }
 [ -n "$seen" ] || {
   echo "Settings never showed. The last look said: $LOOK"

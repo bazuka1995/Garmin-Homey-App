@@ -70,7 +70,7 @@ fun HomeyApp(vm: HomeyViewModel) {
 
     BoxWithConstraints {
         if (maxWidth >= TwoPaneMinWidth) {
-            // Unfolded: Controls, Flows or Sorting left of the fold (picked in its own pill), Settings right of it.
+            // Unfolded: Controls, Flows or Sorting left of the fold (picked in its own bar), Settings right of it.
             val left = if (tab in LeftPaneTabs) tab else Tab.CONTROLS
             BackHandler(enabled = left != Tab.CONTROLS) { tab = Tab.CONTROLS }
             TwoPaneFrame(
@@ -176,7 +176,7 @@ private fun HomeyViewModel.watchExtras() = WatchExtras(
     onRetryUsers = if (usersForbidden) null else ::loadUsers,
 )
 
-/** Folded or a normal phone: one screen at a time, picked in the pill. */
+/** Folded or a normal phone: one screen at a time, picked in the bar. */
 @Composable
 private fun OnePane(vm: HomeyViewModel, tab: Tab, setTab: (Tab) -> Unit, onWatch: () -> Unit, onBatteries: () -> Unit) {
     // Back from Flows, Sorting or Settings goes to Controls, like most tabbed apps.

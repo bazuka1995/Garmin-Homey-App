@@ -284,7 +284,7 @@ fun SortingContent(
     var open by rememberSaveable { mutableStateOf(openRooms.toList()) }
 
     // Autoscroll while dragging starts at the edges of what can be seen: above
-    // the floating pill, not under it.
+    // the floating bar, not under it.
     val reorder = rememberReorderableLazyListState(
         listState,
         scrollThresholdPadding = PaddingValues(bottom = BottomBarSpace),
@@ -335,7 +335,7 @@ fun SortingContent(
         val fade = colors.surfaceContainer
         LazyColumn(
             state = listState,
-            // Room to scroll the last row and the hint above the floating pill and watch button.
+            // Room to scroll the last row and the hint above the floating bar and watch button.
             contentPadding = PaddingValues(bottom = BottomBarSpace),
             verticalArrangement = Arrangement.spacedBy(GroupGap),
             modifier = Modifier

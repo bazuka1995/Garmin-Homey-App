@@ -354,7 +354,7 @@ class ScreenshotTest {
         }
     }
 
-    /** The Fold opened up: Controls (with a Controls / Flows pill) left, Settings right. */
+    /** The Fold opened up: Controls (with its own bar) left, Settings right. */
     @Test
     @Config(qualifiers = "w820dp-h860dp-xxhdpi")
     fun unfolded() {
@@ -647,7 +647,7 @@ class SortingScreenshotTest {
         }
         compose.mainClock.advanceTimeBy(1_000)
         if (toEnd) {
-            // As far down as it goes: the last row and the hint must clear the pill.
+            // As far down as it goes: the last row and the hint must clear the bar.
             compose.runOnUiThread { listState.requestScrollToItem(listState.layoutInfo.totalItemsCount - 1, 10_000) }
             compose.mainClock.advanceTimeBy(1_000)
         }
@@ -660,7 +660,7 @@ class SortingScreenshotTest {
     @Test
     fun sortingFolders() = capture(LAYOUT_FOLDERS, "sorting-folders.png", open = setOf("room:Living room"))
 
-    /** A phone-sized screen scrolled to the end: nothing hides behind the floating pill. */
+    /** A phone-sized screen scrolled to the end: nothing hides behind the floating bar. */
     @Test
     @Config(qualifiers = "w400dp-h860dp-xxhdpi")
     fun sortingListEnd() = capture(LAYOUT_LIST, "sorting-list-end.png", toEnd = true)
@@ -700,7 +700,7 @@ class SortingScreenshotTest {
     /** Android's largest text: the watch button stays on the screen, and the tabs keep their names for TalkBack. */
     @Test
     @Config(qualifiers = "w400dp-h860dp-xxhdpi")
-    fun bigTextKeepsThePillOnScreen() {
+    fun bigTextKeepsTheBarOnScreen() {
         RuntimeEnvironment.setFontScale(2f)
         compose.setContent {
             HomeyTheme(useSystemColours = false) { HomeyFrame(Tab.CONTROLS, {}, {}) {} }
@@ -709,7 +709,7 @@ class SortingScreenshotTest {
         val button = compose.onNodeWithContentDescription("Send to watch").fetchSemanticsNode()
         // Its place and size as laid out: boundsInRoot would already be cut off at the edge.
         assertTrue(button.positionInRoot.x + button.size.width <= screen.right)
-        compose.onNodeWithContentDescription("Controls").assertExists()
+        compose.onNodeWithText("Controls").assertExists()
     }
 
     /** TalkBack's "Move up" / "Move down" sit on nodes it focuses: the row's text and its handle. */
