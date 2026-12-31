@@ -231,7 +231,7 @@ fun SettingsScreen(
             }
 
             if (island != null) {
-                SectionTitle("Essentials Island")
+                SectionTitle("Island")
                 IslandGroup(island)
             }
 

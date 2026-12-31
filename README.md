@@ -127,12 +127,12 @@ With **By room**, the rooms can be dragged into order too, and the **A–Z** but
 - **Groups:** **New group** puts 2 or more lights, plugs or switches (or blinds of the same kind) together, so one tap controls them all. Tap a group to rename it, change it or **Delete group**. A new group is starred, so it goes to the watch; unstar it on Controls to take it off.
 - **Send to watch** sends the Homey details, your API key, the starred devices, groups and Flows, their order and layout, and the watch options (glance, warning, vibration, home/away, watch face, colour) to the watch through Garmin Connect.
 
-### Essentials Island
+### Island
 
-If you use the Island from the [Essentials](https://github.com/sameerasw/essentials) app, Homey can have a card in its Brief (what you see when you expand the Island). Nothing shows in the small pill.
+If you use the [Island](https://github.com/sameerasw/Island) app (it used to be part of [Essentials](https://github.com/sameerasw/essentials)), Homey can have a card in its Brief (what you see when you expand the Island). Nothing shows in the small pill.
 
-1. In the phone app: **Settings › Essentials Island › Choose**, and tick up to 8 lights, plugs, blinds, thermostats or groups. The arrows change their order. They don't have to be starred.
-2. In Essentials: **Island › Island apps**, turn on **Homey** and tap **Allow**.
+1. In the phone app: **Settings › Island › Choose**, and tick up to 8 lights, plugs, blinds, thermostats or groups. The arrows change their order. They don't have to be starred.
+2. In the Island app: open **Island apps**, turn on **Homey** and tap **Allow**.
 3. Expand the Island and tap the **Homey** card. Tap a light or plug to switch it, or **Open** or **Close** on a blind. On a thermostat, **−** and **+** change the temperature, and a tap on the rest of its row switches it on or off, if it has a power switch. While it's on, **Low**, **Medium** and **High** set its fan speed. Its mode and other fan speeds are in the app.
 
 The page asks Homey for the latest each time it opens; the card itself can be a little behind when something was switched elsewhere. It needs Android 11 or later.
@@ -208,7 +208,7 @@ The simulator opens on the glance. Click the watch's top-right (START) button, o
 | Too many devices | Homey's device list is too big for the watch. Star the devices you want in the phone app and send again. |
 | List titled "Saved" | Homey couldn't be reached, so the watch shows the last list it loaded. The short message tells you why. |
 | Blind moves the wrong way | Your blind uses the reverse scale (0% open). Say so and the apps can be flipped. |
-| No Homey card in the Island | Check **Settings › Essentials Island** in the phone app: it says whether Essentials has allowed it. After reinstalling the app, allow it in Essentials again. |
+| No Homey card in the Island | Check **Settings › Island** in the phone app: it says whether the Island has allowed it. After reinstalling the app, allow it in the Island app again. |
 | Android asks to uninstall first | The copy on the phone came from GitHub or another computer, so it's signed differently. Uninstall **Homey Watch** and install again. |
 | Build error "invalid device" | The device IDs in `watch/manifest.xml` don't match the SDK. Check the names in `%APPDATA%\Garmin\ConnectIQ\Devices`. |
 

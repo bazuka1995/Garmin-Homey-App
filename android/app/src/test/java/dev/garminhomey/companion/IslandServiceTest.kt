@@ -95,6 +95,23 @@ class IslandServiceTest {
         assertEquals(listOf("brief.homey" to "keep_alive"), requests)
     }
 
+    /** Since the end of 2026 the Island is an app of its own, and Essentials only one of the apps in it. */
+    @Test
+    fun theIslandAppCountsOnceInstalled() {
+        val provider = connect()
+        ShadowBinder.setCallingUid(20001)
+        assertTrue(provider.grantHost())
+        install("com.sameerasw.island", 20003)
+        assertEquals(IslandLink.NOT_ALLOWED, IslandHome.link(context))
+
+        ShadowBinder.setCallingUid(20003)
+        assertTrue(provider.grantHost())
+        assertEquals(IslandLink.CONNECTED, IslandHome.link(context))
+        provider.attach(essentials, HostInfo("com.sameerasw.island").toBundle())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Homey", published.last().payload.briefCards.single().title)
+    }
+
     @Test
     fun otherAppsGetNothing() {
         val provider = connect()

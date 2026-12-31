@@ -56,15 +56,14 @@ object IslandHome {
         emptyList()
     }
 
-    /** Whether Essentials (or its separate Island app) is installed and allowed to show Homey. */
+    /**
+     * Whether the Island is installed and allowed to show Homey. It moved from Essentials into an app of its own, so
+     * where that is installed only that one counts: what Essentials was allowed before says nothing any more.
+     */
     fun link(context: Context): IslandLink {
-        val grants = HostGrantStore(context)
-        val installed = IslandSchema.ALLOWED_HOSTS.filter { isInstalled(context, it) }
-        return when {
-            installed.any(grants::isAuthorized) -> IslandLink.CONNECTED
-            installed.isNotEmpty() -> IslandLink.NOT_ALLOWED
-            else -> IslandLink.NOT_INSTALLED
-        }
+        val host = listOf(IslandSchema.ISLAND_HOST_PACKAGE, IslandSchema.DEFAULT_HOST_PACKAGE)
+            .firstOrNull { isInstalled(context, it) } ?: return IslandLink.NOT_INSTALLED
+        return if (HostGrantStore(context).isAuthorized(host)) IslandLink.CONNECTED else IslandLink.NOT_ALLOWED
     }
 
     private fun isInstalled(context: Context, name: String) = try {

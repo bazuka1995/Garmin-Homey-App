@@ -49,7 +49,7 @@ import dev.garminhomey.companion.widget.deviceRow
 /** A device or group that can be in the Island; [detail] is its room, or that it's a group. */
 data class IslandChoice(val id: String, val name: String, val detail: String)
 
-/** The "Essentials Island" settings. */
+/** The "Island" settings. */
 data class IslandSettings(
     val link: IslandLink,
     /** The chosen IDs, in the Island's order. */
@@ -95,17 +95,17 @@ fun IslandGroup(island: IslandSettings) {
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {
                     Text(
                         when (island.link) {
-                            IslandLink.CONNECTED -> "Allowed in Essentials"
+                            IslandLink.CONNECTED -> "Allowed in the Island"
                             IslandLink.NOT_ALLOWED -> "Not connected yet"
-                            IslandLink.NOT_INSTALLED -> "Needs the Essentials app"
+                            IslandLink.NOT_INSTALLED -> "Needs the Island app"
                         },
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
                         when (island.link) {
                             IslandLink.CONNECTED -> "Expand the Island and tap the Homey card in the Brief."
-                            IslandLink.NOT_ALLOWED -> "In Essentials, open Island › Island apps, turn on Homey and tap Allow."
-                            IslandLink.NOT_INSTALLED -> "Install Essentials by sameerasw and turn on its Island. Then a Homey card can show in its Brief."
+                            IslandLink.NOT_ALLOWED -> "In the Island app, open Island apps, turn on Homey and tap Allow."
+                            IslandLink.NOT_INSTALLED -> "Install Island by sameerasw (it used to be part of Essentials) and turn it on. Then a Homey card can show in its Brief."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
