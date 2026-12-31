@@ -121,7 +121,7 @@ With **By room**, the rooms can be dragged into order too, and the **A–Z** but
 ### Settings
 
 - **Homey connection:** Local IP address, Homey ID and API key, then **Save and connect**.
-- **Appearance:** **Phone colours** (Material You, from your wallpaper) or, with it off, an **App colour** of your own. The watch and the widget use the same colour.
+- **Appearance:** **Phone colours** (Material You, from your wallpaper) or, with it off, an **App colour** of your own. The watch and the widget use the same colour. On Android 13 or newer, **See-through bar** makes the bar at the bottom frosted glass, with an opacity you choose.
 - **Watch glance:** what the glance's two lines show (a summary, a starred device or group, or nothing), and **Warn when lights are left on**: which devices (**All starred** or **Choose…**) and **Only when**: **Always**, **I'm away** or **Everyone is away** (**I'm away** needs you to pick yourself under **On your watch › Who are you?**).
 - **On your watch:** **Vibrate when done**, **Show home/away switch**, **Who are you?** (your Homey user, shown when the home/away switch or "I'm away" needs it), and **On your watch face**: lights on, a device or group, a temperature, or low batteries.
 - **Groups:** **New group** puts 2 or more lights, plugs or switches (or blinds of the same kind) together, so one tap controls them all. Tap a group to rename it, change it or **Delete group**. A new group is starred, so it goes to the watch; unstar it on Controls to take it off.

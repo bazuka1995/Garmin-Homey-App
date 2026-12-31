@@ -78,7 +78,7 @@ fun HomeyApp(vm: HomeyViewModel) {
                     if (showBatteries) {
                         batteries()
                     } else {
-                        HomeyFrame(tab = left, onTab = { tab = it }, onSendToWatch = { showWatch = true }, tabs = LeftPaneTabs) { current ->
+                        HomeyFrame(tab = left, onTab = { tab = it }, onSendToWatch = { showWatch = true }, tabs = LeftPaneTabs, opacity = vm.seeThrough) { current ->
                             when (current) {
                                 Tab.FLOWS -> FlowsScreen(vm = vm, onSetUp = null)
                                 Tab.SORTING -> SortingScreen(vm = vm, onControls = { tab = Tab.CONTROLS })
@@ -134,7 +134,10 @@ private fun HomeyViewModel.islandSettings() =
     IslandSettings(islandLink, islandIds, islandChoices(devices, groups), islandNames, ::pickIsland, ::checkIsland)
 
 private fun HomeyViewModel.appearance() =
-    Appearance(useSystemColours, themeColour, ::setSystemColours, ::pickThemeColour)
+    Appearance(useSystemColours, themeColour, ::setSystemColours, ::pickThemeColour, glassBar, barOpacity, ::showGlassBar, ::pickBarOpacity)
+
+/** Of the see-through bar; null for a solid one. */
+private val HomeyViewModel.seeThrough get() = (barOpacity / 100f).takeIf { glassBar }
 
 /** The watch loads only the starred devices when there are any, so the summary is over those. */
 private fun HomeyViewModel.glance(): GlanceSettings {
@@ -182,7 +185,7 @@ private fun OnePane(vm: HomeyViewModel, tab: Tab, setTab: (Tab) -> Unit, onWatch
     // Back from Flows, Sorting or Settings goes to Controls, like most tabbed apps.
     BackHandler(enabled = tab != Tab.CONTROLS && vm.settings.isConfigured) { setTab(Tab.CONTROLS) }
 
-    HomeyFrame(tab = tab, onTab = setTab, onSendToWatch = onWatch) { current ->
+    HomeyFrame(tab = tab, onTab = setTab, onSendToWatch = onWatch, opacity = vm.seeThrough) { current ->
         when (current) {
             Tab.CONTROLS -> DevicesScreen(
                 vm = vm,

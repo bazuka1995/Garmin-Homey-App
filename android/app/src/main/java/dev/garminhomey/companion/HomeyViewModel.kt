@@ -73,6 +73,21 @@ class HomeyViewModel(app: Application) : AndroidViewModel(app) {
         widgetColoursChanged()
     }
 
+    var glassBar by mutableStateOf(settings.glassBar)
+        private set
+    var barOpacity by mutableStateOf(settings.barOpacity)
+        private set
+
+    fun showGlassBar(on: Boolean) {
+        glassBar = on
+        settings.glassBar = on
+    }
+
+    fun pickBarOpacity(percent: Int) {
+        barOpacity = percent
+        settings.barOpacity = percent
+    }
+
     /** The home-screen widget follows the app's colours. */
     private fun widgetColoursChanged() {
         viewModelScope.launch { WidgetStore.coloursChanged(getApplication()) }

@@ -13,11 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material3.CardColors
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.draw.clip
@@ -25,6 +30,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.selection.selectableGroup
 import dev.garminhomey.companion.DEFAULT_THEME_COLOUR
 import androidx.compose.foundation.text.KeyboardOptions
@@ -70,14 +76,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.garminhomey.companion.Permission
 import dev.garminhomey.companion.Settings
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.Warning
 
-/** The colour settings, and what to do when they change. */
+/** The colours and the bar with the tabs, and what to do when they change. */
 data class Appearance(
     val useSystemColours: Boolean,
     val colour: Int,
     val onSystemColours: (Boolean) -> Unit,
     val onColour: (Int) -> Unit,
+    /** The bar with the tabs is frosted glass too, with [barOpacity] percent of its own colour. */
+    val glassBar: Boolean = false,
+    val barOpacity: Int = 40,
+    val onGlassBar: (Boolean) -> Unit = {},
+    val onBarOpacity: (Int) -> Unit = {},
 )
 
 /** A colour in the picker; [name] is read out by TalkBack. */
@@ -255,14 +267,15 @@ fun SettingsScreen(
 
 /**
  * "Phone colours" switch, and when it's off, a row of colours to pick from.
- * The picked colour becomes a cookie with a tick.
+ * The picked colour becomes a cookie with a tick. Then the see-through bar.
  */
 @Composable
 private fun AppearanceGroup(appearance: Appearance) {
     val colors = MaterialTheme.colorScheme
     val showSwitch = systemColoursAvailable
     val showPicker = !showSwitch || !appearance.useSystemColours
-    val count = (if (showSwitch) 1 else 0) + (if (showPicker) 1 else 0)
+    val colourCards = (if (showSwitch) 1 else 0) + (if (showPicker) 1 else 0)
+    val count = colourCards + (if (canSeeThrough) 1 else 0)
     val cardColors = CardDefaults.cardColors(containerColor = colors.surfaceBright)
     Group {
         if (showSwitch) {
@@ -294,7 +307,7 @@ private fun AppearanceGroup(appearance: Appearance) {
             }
         }
         if (showPicker) {
-            Card(shape = groupShape(count - 1, count), colors = cardColors) {
+            Card(shape = groupShape(colourCards - 1, count), colors = cardColors) {
                 Column(Modifier.padding(vertical = 16.dp)) {
                     Text(
                         "App colour",
@@ -314,6 +327,48 @@ private fun AppearanceGroup(appearance: Appearance) {
                     }
                 }
             }
+        }
+        if (canSeeThrough) SeeThroughCard(appearance, groupShape(count - 1, count), cardColors)
+    }
+}
+
+@Composable
+private fun SeeThroughCard(appearance: Appearance, shape: Shape, cardColors: CardColors) {
+    val colors = MaterialTheme.colorScheme
+    Card(shape = shape, colors = cardColors) {
+        Row(
+            Modifier.toggleable(appearance.glassBar, role = Role.Switch, onValueChange = appearance.onGlassBar).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ShapeIcon(Icons.Rounded.BlurOn, MaterialShapes.Pill.toShape(), colors.secondaryContainer, colors.onSecondaryContainer)
+            Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp)) {
+                Text("See-through bar", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "The bar with the tabs is frosted glass too, so the page shows through it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = appearance.glassBar,
+                onCheckedChange = null,
+                thumbContent = if (appearance.glassBar) {
+                    { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                } else null,
+            )
+        }
+        if (appearance.glassBar) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+            Text("Opacity of the bar: ${appearance.barOpacity}%", style = MaterialTheme.typography.titleSmall)
+            val slider = remember { SliderState(appearance.barOpacity.toFloat(), 8, 0f..90f) }
+            Slider(
+                state = slider,
+                onValueChange = {
+                    slider.value = it
+                    val percent = (it / 10).roundToInt() * 10
+                    if (percent != appearance.barOpacity) appearance.onBarOpacity(percent)
+                },
+                modifier = Modifier.semantics { contentDescription = "Opacity of the bar"; stateDescription = "${appearance.barOpacity}%" },
+            )
         }
     }
 }

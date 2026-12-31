@@ -56,6 +56,15 @@ class Settings(context: Context) {
         get() = prefs.getInt("themeColour", DEFAULT_THEME_COLOUR)
         set(value) = prefs.edit().putInt("themeColour", value).apply()
 
+    /** The bar with the tabs is frosted glass too, with this much of its own colour, in percent. */
+    var glassBar: Boolean
+        get() = prefs.getBoolean("glassBar", false)
+        set(value) = prefs.edit().putBoolean("glassBar", value).apply()
+
+    var barOpacity: Int
+        get() = prefs.getInt("barOpacity", 40)
+        set(value) = prefs.edit().putInt("barOpacity", value).apply()
+
     /**
      * What the watch glance shows: always 2 entries, top line then bottom line.
      * Each is [GLANCE_SUMMARY], [GLANCE_NONE] or a starred device's ID.

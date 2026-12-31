@@ -26,11 +26,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.garminhomey.companion.ui.Follower
 import dev.garminhomey.companion.ui.HomeyFrame
 import dev.garminhomey.companion.ui.HomeyTheme
 import dev.garminhomey.companion.ui.LeftPaneTabs
 import dev.garminhomey.companion.ui.Tab
+import dev.garminhomey.companion.ui.bounce
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,11 +54,11 @@ class GlassBarTest {
     private var sent = 0
     private var pressed = 0
 
-    private fun show(start: Tab = Tab.CONTROLS, tabs: List<Tab> = Tab.entries) {
+    private fun show(start: Tab = Tab.CONTROLS, tabs: List<Tab> = Tab.entries, opacity: Float? = null) {
         tab = start
         compose.setContent {
             HomeyTheme(useSystemColours = false) {
-                HomeyFrame(tab, { told += it; tab = it }, { sent++ }, tabs) { page ->
+                HomeyFrame(tab, { told += it; tab = it }, { sent++ }, tabs, opacity) { page ->
                     Box(Modifier.fillMaxSize().clickable { pressed++ }) {
                         Column { Text("Page ${page.label}"); Slider(0.5f, {}) }
                     }
@@ -182,5 +185,37 @@ class GlassBarTest {
     fun withoutGlass() {
         show(Tab.FLOWS)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/glass-android-12.png")
+    }
+
+    /** The bar and the watch button work the same when they can be seen through. */
+    @Test
+    fun theSeeThroughBarWorksToo() {
+        show(opacity = .4f)
+        node(Tab.SORTING).performClick(); assertOn(Tab.SORTING)
+        compose.onNodeWithContentDescription("Send to watch").performClick()
+        compose.waitForIdle(); assertEquals(1, sent)
+    }
+
+    /** From 0 to [to]. How far it shot past, and when it stood still. */
+    private fun flight(to: Float): Pair<Float, Float> {
+        val f = Follower(0f)
+        var t = 0f
+        var most = 0f
+        while (!f.isAt(to)) {
+            t += .008f
+            f.follow(to, .008f, false, bounce(to), 16f)
+            most = maxOf(most, f.value - to)
+            assertTrue(t < 3)
+        }
+        return most to t
+    }
+
+    @Test
+    fun theLensShootsALittlePastAndSettles() {
+        val (near, time) = flight(1f)
+        assertTrue("$near", near in .1f..(.2f))
+        assertTrue("$time", time in .5f..1.3f)
+        val (far, _) = flight(3f)
+        assertTrue("$far", far in .1f..(.3f))
     }
 }

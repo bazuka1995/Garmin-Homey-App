@@ -244,6 +244,41 @@ class ScreenshotTest {
         }
     }
 
+    /** The bar can be seen through; in the middle, as the lens must show the bar there as well as at its ends. */
+    @Test
+    @Config(qualifiers = "w400dp-h850dp-xxhdpi")
+    fun seeThroughBar() = seeThrough("glass-bar", .4f)
+
+    @Test
+    @Config(qualifiers = "w400dp-h850dp-night-xxhdpi")
+    fun seeThroughBarDark() = seeThrough("glass-bar-dark", .4f)
+
+    @Test
+    @Config(qualifiers = "w400dp-h850dp-xxhdpi")
+    fun seeThroughBarClear() = seeThrough("glass-bar-0", 0f)
+
+    private fun seeThrough(name: String, opacity: Float) {
+        captureRoboImage("build/outputs/roborazzi/$name.png") {
+            HomeyTheme(useSystemColours = false) {
+                HomeyFrame(Tab.FLOWS, {}, {}, opacity = opacity) {
+                    Devices(sampleDevices, configured = true, groups = sampleGroups, presence = PresenceState(true, onChange = {}))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun seeThroughBarSettings() {
+        val settings = Settings(ApplicationProvider.getApplicationContext()).apply { homeyAddress = "192.168.1.20" }
+        captureRoboImage("build/outputs/roborazzi/settings-glass-bar.png") {
+            HomeyTheme(useSystemColours = false) {
+                HomeyFrame(Tab.SETTINGS, {}, {}, opacity = .4f) {
+                    SettingsScreen(SettingsDraft(settings), { _, _, _ -> }, {}, appearance.copy(glassBar = true), glance)
+                }
+            }
+        }
+    }
+
     /** The dark theme. */
     @Test
     @Config(qualifiers = "w400dp-h2400dp-night-xxhdpi")
